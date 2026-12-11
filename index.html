@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1418">
+<title>Combo Trainer — Double Touch</title>
+<style>
+  :root { --bg:#0f1418; --card:#18212a; --line:#2a3642; --txt:#e8eef3; --dim:#8fa1b3;
+          --ls:#4aa3ff; --rs:#ff9a3c; --ok:#3ccf7a; --bad:#ff5a5a; --warn:#ffd24a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 system-ui,Segoe UI,Arial,sans-serif; }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  #pad { color:var(--dim); font-size:13px; }
+  select, button { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font-size:14px; cursor:pointer; }
+  main { display:grid; grid-template-columns: 360px 1fr; gap:14px; padding:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  #banner { display:flex; align-items:center; gap:12px; margin:14px 14px 0; padding:10px 14px;
+            background:#1d2b38; border:2px solid var(--ls); border-radius:12px; }
+  #pic { width:110px; height:110px; flex:none; }
+  .bst { flex:none; text-align:center; font-size:12px; color:var(--dim); }
+  .bst canvas { width:96px; height:96px; display:block; }
+  #banner { justify-content:center; }
+  #prompt { flex:0 1 auto; font-size:28px; font-weight:700; text-align:center; margin-left:10px; }
+  #prompt b { color:var(--warn); }
+  #timer { flex:none; font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; min-width:0; }
+  #timer.low { color:var(--bad); }
+  #prompt small { display:block; font-size:14px; font-weight:400; color:var(--dim); margin-top:6px; }
+  .sticks { display:flex; gap:14px; justify-content:center; }
+  .stick { text-align:center; font-size:13px; color:var(--dim); }
+  canvas { display:block; }
+  #result { min-height:150px; }
+  #result .head { font-size:22px; font-weight:700; margin-bottom:6px; }
+  #result .why { font-size:16px; margin-bottom:6px; }
+  #result .nums { color:var(--dim); font-size:13px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  #stats table { width:100%; border-collapse:collapse; font-size:14px; }
+  #stats td { padding:3px 4px; border-bottom:1px solid var(--line); }
+  #stats td:last-child { text-align:right; }
+  .how { font-size:14px; color:var(--dim); }
+  .how b { color:var(--txt); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .col > .card + .card { margin-top:14px; }
+  #tl { width:100%; height:220px; margin-top:6px; }
+  .stick canvas { width:150px; height:150px; }
+  #start { position:fixed; inset:0; background:rgba(15,20,24,0.96); display:none; z-index:9;
+           flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:20px; }
+  #start button { font-size:22px; padding:14px 30px; background:var(--ok); color:#000; border:0; font-weight:700; }
+  #warn { display:none; background:#3a1d1d; color:#ffb3b3; padding:8px 14px; font-size:14px; }
+  #axes { display:none; }
+  /* ---- Screen-touch controls (iPhone / no controller) ---- */
+  #tbar { display:none; position:fixed; left:0; right:0; bottom:0; height:var(--tbh); z-index:8; background:var(--bg);
+          border-top:1px solid var(--line); touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+          padding:6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+          align-items:center; justify-content:space-between; gap:8px; }
+  body { --tbh: 210px; }
+  body.touchon #tbar { display:flex; }
+  body.touchon { padding-bottom:var(--tbh); }
+  .tzone { position:relative; width:var(--tz); height:var(--tz); flex:0 0 auto; --tz: 170px; }
+  .tbase { position:absolute; inset:8%; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,0.04); pointer-events:none; }
+  .tring { position:absolute; border-radius:50%; border:1px dashed; pointer-events:none; }
+  .tknob { position:absolute; width:24%; height:24%; left:38%; top:38%; border-radius:50%; pointer-events:none; opacity:.9; }
+  .tlbl { position:absolute; bottom:-2px; width:100%; text-align:center; font-size:11px; color:var(--dim); pointer-events:none; }
+  #tmid { flex:1 1 auto; min-width:0; text-align:center; font-size:14px; line-height:1.3; pointer-events:none; }
+  #tmid .tp { font-weight:700; font-size:16px; } #tmid .tp b { color:var(--warn); }
+  #tright { display:flex; align-items:center; gap:8px; }
+  #tbtns { display:grid; grid-template-columns:repeat(2, 62px); gap:8px; }
+  .tb { height:56px; border-radius:14px; border:2px solid var(--rs); color:var(--rs); display:flex; align-items:center; justify-content:center;
+        font-weight:700; font-size:15px; background:rgba(255,154,60,0.06); }
+  .tb.on { background:var(--rs); color:#000; }
+  @media (max-height: 520px) and (orientation: landscape) { body { --tbh: 168px; } .tzone { --tz: 150px; } .tb { height:46px; } #tbtns { grid-template-columns:repeat(2, 56px); gap:6px; } }
+  @media (max-width: 520px) { body { --tbh: 214px; } #tbar { flex-wrap:wrap; align-content:center; gap:4px 6px; padding-left:6px; padding-right:6px; } #tmid { order:-1; flex-basis:100%; } #tmid .tp { font-size:15px; }
+    .tzone { --tz: 122px; } #tright { gap:6px; } #tbtns { grid-template-columns:repeat(2, 46px); gap:6px; } .tb { height:44px; font-size:14px; border-radius:12px; } }
+
+  /* ---- Phone: portrait = one column, result right under the prompt ---- */
+  @media (max-width: 760px) {
+    body { font-size:14px; }
+    header { padding:6px 8px; gap:6px; }
+    header h1 { font-size:15px; width:100%; }
+    select, button { padding:8px 8px; font-size:14px; }
+    main { display:flex; flex-direction:column; gap:8px; padding:8px; }
+    .col { display:contents; }
+    .col > .card + .card { margin-top:0; }
+    #banner { margin:8px 8px 0; padding:6px 8px; gap:8px; }
+    #pic { width:72px; height:72px; }
+    .bst canvas { width:64px; height:64px; }
+    #prompt { font-size:19px; }
+    #timer { font-size:18px; }
+    #result { order:2; min-height:110px; }
+    #steps { order:3; }
+    #sticksCard { order:4; }
+    #tlCard { order:5; }
+    #stats { order:6; }
+    #rulesCard { order:7; }
+    #result .head { font-size:19px; } #result .why { font-size:15px; }
+    .stick canvas { width:120px; height:120px; }
+    #tl { height:150px; }
+  }
+  /* ---- Phone on its side (controller clip): two compact columns ---- */
+  @media (max-height: 520px) and (orientation: landscape) {
+    body { font-size:13px; }
+    header { padding:4px 8px; gap:6px; }
+    header h1 { font-size:14px; }
+    select, button { padding:4px 6px; font-size:13px; }
+    main { display:grid; grid-template-columns: 1fr 1fr; gap:8px; padding:6px; }
+    .col { display:block; }
+    .col > .card + .card { margin-top:8px; }
+    .card { padding:8px; }
+    #banner { margin:6px 6px 0; padding:4px 8px; }
+    #pic { width:60px; height:60px; }
+    .bst { font-size:10px; } .bst canvas { width:54px; height:54px; }
+    #prompt { font-size:18px; }
+    #prompt small { display:none; }
+    #timer { font-size:18px; }
+    #result { min-height:80px; }
+    #result .head { font-size:17px; } #result .why { font-size:14px; }
+    .stick canvas { width:95px; height:95px; }
+    #tl { height:110px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎮 Combo Trainer</h1>
+  <select id="combo"><option value="dt">Double touch</option><option value="st">Sharp touch (double-tap Dash)</option><option value="tc">Double touch cancel (DT → shoot → cancel)</option><option value="ts">Tess cancel (both sticks same side → shoot → cancel)</option><option value="sc">Shot cancel turn (shoot → cancel to a new direction)</option><option value="rl">Left stick release (is it really centred?)</option></select>
+  <select id="mode" title="Directions">
+    <option value="prompt">Directions: prompted</option>
+    <option value="free">Directions: free (any)</option>
+  </select>
+  <select id="learn" title="Timing">
+    <option value="1">Learn: order only, go slow</option>
+    <option value="0" id="matchOpt">Match timing (0.3 s)</option>
+  </select>
+  <span id="stOpts" class="row" style="gap:6px;display:none">
+    <select id="stRel" title="Left stick back first"><option value="1">Left stick back first: on</option><option value="0">Left stick back first: off</option></select>
+    <select id="dashBtn" title="Your Dash button"><option value="5">Dash = R1 (cancel = R1+R2)</option><option value="7">Dash = R2 (cancel = R2+R1)</option></select>
+    <select id="relVar" title="What comes after letting go"><option value="x">Press ✕ when you think it's centred</option><option value="only">Release only</option><option value="rs">Release → right-stick flick</option><option value="dash">Release → Dash tap</option></select>
+    <select id="xBtn" title="Your I'm-centred button"><option value="0">Centred button = ✕ / A</option><option value="2">Centred button = □ / X</option><option value="4">Centred button = L1 / LB</option></select>
+    <select id="relBlind" title="Show the live left stick?"><option value="0">Left stick: shown</option><option value="1">Left stick: hidden (feel it)</option></select>
+    <select id="shotBtn" title="Your Shoot button"><option value="2">Shoot = □ / X</option><option value="1">Shoot = ○ / B</option><option value="3">Shoot = △ / Y</option><option value="0">Shoot = ✕ / A</option></select>
+  </span>
+  <button id="instr" style="border-color:var(--ok);color:var(--ok)">🎓 Instructed session</button>
+  <button id="test">Test: 10 reps</button>
+  <span class="row" style="gap:6px">
+    <select id="tmin"><option value="1">1 min</option><option value="2">2 min</option><option value="3">3 min</option><option value="5" selected>5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select>
+    <button id="timerBtn">⏱ Start timer</button>
+  </span>
+  <button id="reset" title="Also on the controller: the Share / View / Select button (left of the touchpad)">Reset stats <small class="how">(pad: Share)</small></button>
+  <button id="touchBtn" title="Practise with on-screen sticks and buttons (iPhone, no controller)">👆 Screen touch: off</button>
+  <span id="pad">No controller — press any button on it (use Chrome or Edge).</span>
+  <label id="axes" class="how">Right stick axes
+    <select id="axSel"><option value="23">2 + 3 (normal)</option><option value="25">2 + 5</option><option value="34">3 + 4</option></select>
+  </label>
+</header>
+<div id="warn"></div>
+<div id="start">
+  <div style="font-size:20px;font-weight:700">🎮 Combo Trainer</div>
+  <div class="how">Connect your controller by Bluetooth first.<br>Then tap Start — it keeps the screen on and turns on the sounds.</div>
+  <button id="startBtn">Start</button>
+  <button id="startTouch" style="font-size:16px;padding:10px 20px;background:transparent;color:var(--txt);border:1px solid var(--line)">👆 No controller — use screen touch</button>
+</div>
+
+<div id="tbar">
+  <div class="tzone" id="tzL"><div class="tbase"></div><div class="tring" id="tringL" style="border-color:#4aa3ff"></div><div class="tknob" id="tkL" style="background:#4aa3ff"></div><div class="tlbl">Left stick</div></div>
+  <div id="tmid"><div class="tp" id="tprompt"></div><div id="tres" class="how"></div></div>
+  <div id="tright">
+    <div id="tbtns"><div class="tb" data-b="r1">R1</div><div class="tb" data-b="r2">R2</div><div class="tb" data-b="shoot">□</div><div class="tb" data-b="x">✕</div></div>
+    <div class="tzone" id="tzR"><div class="tbase"></div><div class="tring" id="tringR" style="border-color:#ff9a3c"></div><div class="tknob" id="tkR" style="background:#ff9a3c"></div><div class="tlbl">Right stick</div></div>
+  </div>
+</div>
+<div id="banner">
+  <canvas id="pic" width="120" height="120"></canvas>
+  <div class="bst"><canvas id="lsB" width="120" height="120"></canvas>Left</div>
+  <div class="bst"><canvas id="rsB" width="120" height="120"></canvas><span id="rsBL">Right</span></div>
+  <div id="prompt">Waiting for controller…</div>
+  <div id="timer"></div>
+</div>
+
+<main>
+  <div class="col">
+    <div class="card" id="steps"></div>
+    <div class="card" id="sticksCard">
+      <div class="sticks">
+        <div class="stick"><canvas id="lsC" width="150" height="150"></canvas>Left stick <span id="lsV">0%</span></div>
+        <div class="stick"><canvas id="rsC" width="150" height="150"></canvas><span id="rsL">Right stick</span> <span id="rsV">0%</span></div>
+      </div>
+      <div class="how" style="margin-top:8px" id="ringNote">Blue dashed ring = the game's "centre" line (~35%). Orange ring = right-stick "hard" line (~80%).</div>
+    </div>
+    <div class="card how" id="rulesCard">
+      <b>Double touch, the game's rule (from the code):</b><br>
+      1. <b>Left stick back to the centre</b> (fully let go).<br>
+      2. <b>Right stick flicked hard to the side</b> (30–150° off your run) — <b>and keep holding it</b>.<br>
+      3. Within <b>~0.3 s</b>, <b>push the left stick</b> fresh from the centre. This push fires it.<br>
+      Let go of the right stick only after the left-stick push.<br>
+      The ball goes to the right-stick side. The left stick picks the exit: straight on = small shift; 34–80° to the ball side = bends 45° that way.
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card" id="sess" style="display:none;border-color:var(--ok)"></div>
+    <div class="card" id="result"><div class="head">Do a double touch</div><div class="why">The result and the exact mistake show here.</div></div>
+    <div class="card" id="tlCard">
+      <div class="row" style="justify-content:space-between"><b>Last attempt (time →)</b><span class="how" id="tlLegend"><span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> right stick &nbsp; shaded = the 0.3 s window</span></div>
+      <canvas id="tl" width="900" height="220"></canvas>
+    </div>
+    <div class="card" id="stats"></div>
+  </div>
+</main>
+
+<script id="core">
+// ---- Pure detector (no DOM). Thresholds from the decoded game code. ----
+const DT = {
+  NEU: 0.35,        // left stick: under ~35% real travel = centre (game's 20% after its dead zone)
+  RS_HARD: 0.80,    // right stick must be past ~80%
+  WIN: 300,         // ms: right-stick flick must be found within ~0.3 s before the left-stick push
+  END: 750,         // ms after the flick we keep watching (to measure slow pushes)
+  LEARN_END: 8000,  // Learn mode: no time limit worth worrying about, only the order counts
+  SIDE_MIN: 30, SIDE_MAX: 150,
+  PERFECT_LS: 0.20, PERFECT_RS: 0.90
+};
+function mag(x, y) { return Math.min(1, Math.hypot(x, y)); }
+function ang(x, y) { let a = Math.atan2(-y, x) * 180 / Math.PI; return (a + 360) % 360; } // 0 = 3 o'clock, 90 = 12
+function sdiff(a, b) { return ((a - b + 540) % 360) - 180; }                                // signed a-b in -180..180
+function clock(a) { let h = Math.round((3 - a / 30) % 12); h = ((h % 12) + 12) % 12; return h === 0 ? 12 : h; }
+
+function makeDetector(opts) {
+  // opts.getTarget(): {facing, side} in prompt mode (side: +1 = counter-clockwise of run, -1 = clockwise) or null
+  const S = { state: 'idle', prev: null, runDir: null, runT: -1e9, lsLastPushT: -1e9,
+              lsMinSinceRun: 1, exc: null, armed: null, pend: null, cooldown: false,
+              ph: 'ready', phT: null, relT: null };   // drill order: run → let go → the RIGHT stick next (not the left again)
+  const isLearn = () => !!(opts.isLearn && opts.isLearn());
+  const sc = () => (opts.scale ? opts.scale() : 1);   // >1 = a looser time window (Instructed speed ladder); 1 = the game's
+  function result(r, t) { S.state = 'idle'; S.armed = null; S.pend = null; S.cooldown = true; S.ph = 'pre'; S.phT = null; if (!r.ok) S.quietUntil = t + 500; r.t = t; return r; }
+
+  function step(s) { // s = {t, lx, ly, rx, ry}; returns a result object or null
+    const lm = mag(s.lx, s.ly), rm = mag(s.rx, s.ry), la = ang(s.lx, s.ly), ra = ang(s.rx, s.ry);
+    const p = S.prev; S.prev = { t: s.t, lm, rm, la, ra };
+    if (!p) return null;
+    let out = null;
+
+    // running direction + how far the left stick came back since the run
+    if (lm >= 0.6) { S.runDir = la; S.runT = s.t; S.lsMinSinceRun = lm; }
+    else S.lsMinSinceRun = Math.min(S.lsMinSinceRun, lm);
+    const lsEdge = p.lm < DT.NEU && lm >= DT.NEU;
+    if (lsEdge && S.state === 'idle') S.lsLastPushT = s.t;
+
+    if (S.cooldown) { if (rm < 0.3) S.cooldown = false; else return null; }
+    if (S.quietUntil && s.t < S.quietUntil) return null;   // one result per rep: a stick swinging through after a mistake starts nothing
+
+    if (S.state === 'idle') {
+      // order check: after the run and the let-go, pushing the LEFT stick again (instead of the right-stick flick) is a mixed-up input
+      if (S.ph === 'pre') { if (lm < DT.NEU) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 300) { S.ph = 'ready'; S.phT = null; } } else S.phT = null; }
+      else if (S.ph === 'ready') { if (lm >= 0.6) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 150) { S.ph = 'ran'; S.phT = null; } } else S.phT = null; }
+      else if (S.ph === 'ran') { if (lm < DT.NEU) { S.ph = 'rel'; S.relT = s.t; } }
+      else if (S.ph === 'rel') {
+        if (rm >= 0.5) S.ph = 'ready';                                  // the flick is coming: the normal path takes over
+        else if (lm >= 0.6) {
+          if (s.t - S.relT < 80) S.ph = 'ran';                          // a thumb wobble, not a real let-go
+          else { const r = result({ ok: false, code: 'LS_AGAIN', lsDir: la, relMs: s.t - S.relT }, s.t); S.block = true; return r; }
+        } else if (s.t - S.relT > 2500) S.ph = 'ready';               // long pause: a re-run is a fresh start
+      }
+      if (S.block) { if (S.ph === 'pre') return null; S.block = false; }   // one result per rep: wait for the left stick back in the centre
+      // soft flick: right stick went past 50% but never reached 80%
+      if (rm >= 0.5 && !S.exc) S.exc = { peak: rm, t: s.t };
+      if (S.exc) S.exc.peak = Math.max(S.exc.peak, rm);
+      if (S.exc && rm < 0.3) {
+        const pk = S.exc.peak; S.exc = null;
+        if (pk < DT.RS_HARD) return result({ ok: false, code: 'RS_SOFT', rsPeak: pk }, s.t);
+      }
+      if (p.rm < DT.RS_HARD && rm >= DT.RS_HARD) {
+        const facingRun = (isLearn() || s.t - S.runT < 1500) ? S.runDir : null;
+        const tgt = opts.getTarget ? opts.getTarget() : null;
+        S.state = 'armed';
+        S.armed = { t0: s.t, rsDir: ra, facing: tgt ? tgt.facing : facingRun, tgt,
+                    lsAtFlick: lm, lsMinBefore: S.lsMinSinceRun, lsPushBefore: s.t - S.lsLastPushT,
+                    rsDrop: null, lsMinAfter: lm, rsPeak: rm };
+        S.exc = null;
+        // wrong step → stop the rep at once (don't wait for the left push): right stick not to the side / to the wrong side
+        const A0 = S.armed;
+        if (A0.facing !== null && A0.facing !== undefined) {
+          const d0 = sdiff(ra, A0.facing), off0 = Math.abs(d0);
+          if (off0 < DT.SIDE_MIN || off0 > DT.SIDE_MAX) return result({ ok: false, code: 'NOT_SIDEWAYS', off: off0, A: A0, lsMin: Math.min(A0.lsMinBefore, lm) }, s.t);
+          if (tgt && Math.sign(d0) !== tgt.side) return result({ ok: false, code: 'WRONG_SIDE', off: off0, A: A0, lsMin: Math.min(A0.lsMinBefore, lm) }, s.t);
+        }
+      }
+      return null;
+    }
+
+    if (S.state === 'armed') {
+      const A = S.armed;
+      A.rsPeak = Math.max(A.rsPeak, rm);
+      A.lsMinAfter = Math.min(A.lsMinAfter, lm);
+      const rsHeld = rm >= DT.RS_HARD && Math.abs(sdiff(ra, A.rsDir)) <= 45;
+      if (!rsHeld && A.rsDrop === null) A.rsDrop = s.t;
+      if (lsEdge) {
+        S.state = 'pend';
+        S.pend = { tp: s.t, rsHeldAtPush: rsHeld, rsAtPush: rm, rsAngAtPush: ra, lsDir: la, lsMaxAfter: lm };
+        return null;
+      }
+      // right stick clearly let go, or turned to another direction, before the left push → wrong step: stop at once
+      if (rm < 0.5 || (rm >= DT.RS_HARD && Math.abs(sdiff(ra, A.rsDir)) > 45)) {
+        const lsMin = Math.min(A.lsMinBefore, A.lsMinAfter);
+        if (A.lsPushBefore < 400 && A.lsAtFlick >= DT.NEU) return result({ ok: false, code: 'WRONG_ORDER', lsMin, A }, s.t);
+        if (lsMin >= DT.NEU) return result({ ok: false, code: 'LS_NOT_RELEASED', lsMin, A }, s.t);
+        return result({ ok: false, code: 'RS_RELEASED', early: null, lsMin, A }, s.t);
+      }
+      if (isLearn() && A.rsDrop !== null && s.t - A.rsDrop > 700) {
+        const lsMin = Math.min(A.lsMinBefore, A.lsMinAfter);
+        if (A.lsPushBefore < 400 && A.lsAtFlick >= DT.NEU) return result({ ok: false, code: 'WRONG_ORDER', lsMin, A }, s.t);
+        if (lsMin >= DT.NEU) return result({ ok: false, code: 'LS_NOT_RELEASED', lsMin, A }, s.t);
+        return result({ ok: false, code: 'RS_RELEASED', early: null, lsMin, A }, s.t);
+      }
+      if (s.t - A.t0 > (isLearn() ? DT.LEARN_END : Math.max(DT.END, DT.WIN * sc() + 150))) {
+        const lsMin = Math.min(A.lsMinBefore, A.lsMinAfter);
+        if (A.lsPushBefore < 400 && A.lsAtFlick >= DT.NEU) return result({ ok: false, code: 'WRONG_ORDER', lsMin, A }, s.t);
+        if (lsMin >= DT.NEU) return result({ ok: false, code: 'LS_NOT_RELEASED', lsMin, A }, s.t);
+        return result({ ok: false, code: 'NO_PUSH', lsMin, A }, s.t);
+      }
+      return null;
+    }
+
+    if (S.state === 'pend') { // wait ~80 ms after the push to read the left-stick exit direction
+      const A = S.armed, P = S.pend;
+      if (lm > P.lsMaxAfter) { P.lsMaxAfter = lm; P.lsDir = la; }
+      if (s.t - P.tp < 80) return null;
+      const gap = P.tp - A.t0;
+      const lsMin = Math.min(A.lsMinBefore, A.lsMinAfter);
+      const base = { gap, lsMin, rsAtPush: P.rsAtPush, A, P };
+      if (!P.rsHeldAtPush) return result(Object.assign({ ok: false, code: 'RS_RELEASED', early: P.tp - A.rsDrop }, base), s.t);
+      if (gap > DT.WIN * sc() && !isLearn()) return result(Object.assign({ ok: false, code: 'TOO_SLOW' }, base), s.t);
+      let off = null, side = 0;
+      if (A.facing !== null && A.facing !== undefined) {
+        const d = sdiff(A.rsDir, A.facing); off = Math.abs(d); side = Math.sign(d);
+        if (off < DT.SIDE_MIN || off > DT.SIDE_MAX) return result(Object.assign({ ok: false, code: 'NOT_SIDEWAYS', off }, base), s.t);
+        if (A.tgt && side !== A.tgt.side) return result(Object.assign({ ok: false, code: 'WRONG_SIDE', off }, base), s.t);
+      }
+      let exit = null;
+      if (A.facing !== null && A.facing !== undefined) {
+        const e = sdiff(P.lsDir, A.facing), ae = Math.abs(e);
+        if (ae <= 34) exit = 'straight on: small ~1 m shift (quick version if you have the Double Touch skill)';
+        else if (ae <= 80) exit = (Math.sign(e) === side) ? 'bends 45° toward the ball side' : 'small shift, then bends 45° back';
+        else exit = 'left stick past 80°: most likely the 45° bend (not proven)';
+      }
+      if (isLearn()) return result(Object.assign({ ok: true, code: 'SEQ_OK', exit, off, side, warns: A.lsAtFlick >= DT.NEU ? [`left stick was still out (${Math.round(A.lsAtFlick * 100)}%) at the right-stick flick — let go BEFORE the flick`] : [] }, base), s.t);
+      const perfect = A.lsAtFlick < DT.NEU && lsMin < DT.PERFECT_LS && P.rsAtPush >= DT.PERFECT_RS && gap >= 40 && gap <= 250;
+      const warns = [];
+      if (A.lsAtFlick >= DT.NEU) warns.push(`your left stick was still out (${Math.round(A.lsAtFlick * 100)}%) when you flicked the right stick, then you let go and pushed again — the game takes it, but it's an extra input: let go BEFORE the flick`);
+      if (lsMin >= 0.25) warns.push(`left stick only came back to ${Math.round(lsMin * 100)}% — close to the 35% line, let it go fully`);
+      if (P.rsAtPush < 0.88) warns.push(`right stick was only ${Math.round(P.rsAtPush * 100)}% at the push — pin it to the rim`);
+      if (gap > DT.WIN) warns.push(`push came at ${Math.round(gap)} ms — slower than the game's ~300 ms (OK for this speed step only)`);
+      else if (gap > 250) warns.push(`push came at ${Math.round(gap)} ms — near the ~300 ms limit`);
+      return result(Object.assign({ ok: true, code: perfect ? 'PERFECT' : 'GOOD', exit, off, side, warns }, base), s.t);
+    }
+    return out;
+  }
+  return { step, S };
+}
+// ---- Sharp touch (burst): two Dash presses within 0.2 s, the 2nd one with the left stick tilted ----
+// From the code (certain): two presses within 0.2 s fire the burst on the 2nd press, if the left stick was >= the game's 20%
+// (~35% real travel) at some point in the last 0.2 s. "Left stick back first" is his technique choice, not a game rule (optional).
+const ST = {
+  TILT: 0.35,       // left stick counts as "pushed" (game 20% after its dead zone)
+  NEU: 0.35,        // left stick "back to the centre"
+  GAP: 200,         // ms: 2nd Dash press must come within 0.2 s of the 1st
+  HELD: 250,        // ms: a 1st press held this long is read as plain Dash, not a tap
+  END: 600,         // ms after the 1st press we keep watching for the 2nd (match timing)
+  LEARN_END: 4000,  // Learn: plenty of time, only the order counts
+  PRE: 200,         // ms: the game looks back 0.2 s for the stick tilt at the 2nd press
+  DIR_TOL: 30,      // degrees: how close the stick must be to the asked direction (loose on purpose: the order is what's trained)
+  PERFECT_GAP: 150
+};
+function clockH(a) { // clock with half hours: 0 deg = 3, 90 = 12
+  let h = Math.round(((3 - a / 30) % 12) * 2) / 2; h = ((h % 12) + 12) % 12; if (h < 1) h += 12;
+  const whole = Math.floor(h); return h % 1 ? `${whole}:30` : `${whole}`;
+}
+function makeSharpDetector(opts) {
+  // opts.getTarget(): {facing, off} (off = signed degrees from the run, +ccw) or null; opts.needRelease(): bool
+  const S = { state: 'idle', prev: null, runDir: null, runT: -1e9, lastNeuT: -1e9, hist: [], A: null, P: null, cooldown: false };
+  const isLearn = () => !!(opts.isLearn && opts.isLearn());
+  const needRel = () => !opts.needRelease || opts.needRelease();
+  const sc = () => (opts.scale ? opts.scale() : 1);
+  function result(r, t) { S.state = 'idle'; S.A = null; S.P = null; S.cooldown = true; r.t = t; return r; }
+  function step(s) { // s = {t, lx, ly, dash}
+    const lm = mag(s.lx, s.ly), la = ang(s.lx, s.ly), d = !!s.dash;
+    const p = S.prev; S.prev = { t: s.t, lm, la, d };
+    S.hist.push({ t: s.t, lm, la }); while (S.hist.length && S.hist[0].t < s.t - 400) S.hist.shift();
+    if (!p) return null;
+    if (lm >= 0.6) { S.runDir = la; S.runT = s.t; }
+    if (lm < ST.NEU) S.lastNeuT = s.t;
+    const press = d && !p.d, release = !d && p.d;
+    // after a result: wait until Dash has been let go for 0.3 s, so the rest of the same try isn't read as a new one
+    if (S.cooldown) { if (d) S.coolRel = null; else if (S.coolRel == null) S.coolRel = s.t; else if (s.t - S.coolRel >= 300) S.cooldown = false; return null; }
+
+    if (S.state === 'idle') {
+      if (press) {
+        const tgt = opts.getTarget ? opts.getTarget() : null;
+        const facingRun = (isLearn() || s.t - S.runT < 1500) ? S.runDir : null;
+        S.A = { t1: s.t, rel1: null, lsAtP1: lm, sinceNeu: s.t - S.lastNeuT, facing: tgt ? tgt.facing : facingRun, tgt };
+        S.state = 'tap1';
+      }
+      return null;
+    }
+    if (S.state === 'tap1') {
+      const A = S.A;
+      if (release && A.rel1 === null) A.rel1 = s.t;
+      if (!isLearn() && A.rel1 === null && s.t - A.t1 >= ST.HELD) return result({ ok: false, code: 'ST_HELD', A }, s.t);
+      if (press) {
+        const win = S.hist.filter(h => h.t >= s.t - ST.PRE);
+        let best = null; win.forEach(h => { if (h.lm >= ST.TILT) best = h; });   // latest tilted read in the last 0.2 s
+        S.P = { t2: s.t, lsAt2: lm, dirRead: best, lsMaxAfter: lm, laAfter: la };
+        S.state = 'pend';
+        return null;
+      }
+      if (s.t - A.t1 > (isLearn() ? ST.LEARN_END : Math.max(ST.END, ST.GAP * sc() + 200))) return result({ ok: false, code: 'ST_ONE_TAP', A }, s.t);
+      return null;
+    }
+    if (S.state === 'pend') {
+      const A = S.A, P = S.P;
+      if (lm > P.lsMaxAfter) { P.lsMaxAfter = lm; P.laAfter = la; }
+      if (s.t - P.t2 < 80) return null;
+      const gap = P.t2 - A.t1, tap1 = (A.rel1 === null ? P.t2 : A.rel1) - A.t1;
+      const base = { gap, tap1, lsAt1: A.lsAtP1, lsAt2: P.lsAt2, A, P };
+      if (needRel() && A.lsAtP1 >= ST.NEU) {
+        if (A.sinceNeu < 1000) return result(Object.assign({ ok: false, code: 'ST_DIR_EARLY' }, base), s.t);
+        return result(Object.assign({ ok: false, code: 'ST_LS_HELD' }, base), s.t);
+      }
+      if (gap > ST.GAP * sc() && !isLearn()) return result(Object.assign({ ok: false, code: 'ST_TAPS_SLOW' }, base), s.t);
+      if (!P.dirRead) {
+        if (P.lsMaxAfter >= ST.TILT) return result(Object.assign({ ok: false, code: 'ST_DIR_LATE' }, base), s.t);
+        return result(Object.assign({ ok: false, code: 'ST_NO_DIR' }, base), s.t);
+      }
+      const dir = P.dirRead.la;
+      let off = null;
+      if (A.facing !== null && A.facing !== undefined) off = sdiff(dir, A.facing);
+      base.off = off; base.dir = dir;
+      if (A.tgt && Math.abs(sdiff(dir, (A.tgt.facing + A.tgt.off + 360) % 360)) > ST.DIR_TOL)
+        return result(Object.assign({ ok: false, code: 'ST_WRONG_DIR' }, base), s.t);
+      const warns = [];
+      if (off !== null && Math.abs(off) > 60) warns.push(`that was ${Math.round(Math.abs(off))}° — at 60° and wider the plain cut is as quick or quicker (from the code)`);
+      if (isLearn()) return result(Object.assign({ ok: true, code: 'ST_SEQ_OK', warns }, base), s.t);
+      if (gap > ST.GAP) warns.push(`taps ${Math.round(gap)} ms apart — slower than the game's 0.2 s (OK for this speed step only)`);
+      else if (gap > ST.PERFECT_GAP) warns.push(`taps ${Math.round(gap)} ms apart — close to the 0.2 s limit`);
+      return result(Object.assign({ ok: true, code: warns.length ? 'ST_GOOD' : 'ST_PERFECT', warns }, base), s.t);
+    }
+    return null;
+  }
+  return { step, S };
+}
+// ---- Double touch cancel ("Tess cancel"): double touch -> Shoot -> Super Cancel (Dash + the other trigger) ----
+// From the code (certain, shot_cancel_2026-12-11): with the ball, "Super Cancel" runs the Kick Cancel unit. It fires on a FRESH press of
+// Dash or button 5 while the other is held (order doesn't matter), only while a shot is in progress, and not in the same step as the
+// Shoot press. Window: until ~0.26 s after the shot is sent (sent = Shoot release, or 0.26-0.28 s after the press if held).
+// After a cancel it stays "used" until it sees Dash UP while a shot is in progress. Double touch: shot taken from ~0.28 s after it fires.
+const TC = { STEP: 18, SEND_FULL: 270, CANCEL_AFTER_SEND: 260, CONTACT_AFTER_SEND: 315, SHOT_FROM: 280,
+             SHOT_END: 1500, LEARN_END: 8000, TILT: 0.35 };
+function makeTessDetector(opts) {
+  const inner = makeDetector({ getTarget: opts.getTarget, isLearn: opts.isLearn, scale: opts.scale });
+  const sc = () => (opts.scale ? opts.scale() : 1);
+  const S = { state: 'dt', prev: null, kcUsed: false, D: null, cooldown: false, inner, lastShP: null };
+  const L = () => !!(opts.isLearn && opts.isLearn());
+  function result(r, t) { S.state = 'dt'; S.D = null; S.lone = null; S.cooldown = true; if (r.code === 'BTN_EARLY' || r.code === 'LONE_CANCEL' || r.code === 'SHOOT_AGAIN') { inner.S.state = 'idle'; inner.S.armed = null; inner.S.pend = null; inner.S.cooldown = true; inner.S.ph = 'pre'; inner.S.phT = null; } r.t = t; return r; }
+  const lmPend = () => inner.S.state === 'pend';
+  function step(s) {
+    const d = !!s.dash, f = !!s.five, sh = !!s.shoot, lm = mag(s.lx, s.ly), la = ang(s.lx, s.ly);
+    const p = S.prev; S.prev = { t: s.t, d, f, sh };
+    const ir = inner.step(s);
+    if (!p) return null;
+    const dP = d && !p.d, fP = f && !p.f, shP = sh && !p.sh, shR = !sh && p.sh;
+    const combo = (dP && f) || (d && fP);
+    if (shP) S.lastShP = { t: s.t, d };
+    const D = S.D;
+    if (D && D.tShot !== null) {               // shot in progress: until contact
+      const send = D.rel !== null ? Math.min(D.rel, D.tShot + TC.SEND_FULL) : D.tShot + TC.SEND_FULL;
+      D.send = send; D.deadline = send + TC.CANCEL_AFTER_SEND * sc();
+      D.active = s.t < send + TC.CONTACT_AFTER_SEND && !D.cancelled;
+      if (D.active && !d) S.kcUsed = false;    // re-arm: Dash seen up while a shot is in progress
+    }
+    if (S.cooldown) { if (!f && !sh) S.cooldown = false; return null; }
+
+    if (S.state === 'dt') {
+      // Shoot or R2 while the double touch is still being built (after the run started) = wrong step → stop at once. (R1 is fine: sprint.)
+      if (!ir && (shP || fP) && !(lmPend())) {
+        const I = inner.S;
+        if (I.state === 'armed' || (I.state === 'idle' && (I.ph === 'ran' || I.ph === 'rel')))
+          return result({ ok: false, code: 'BTN_EARLY', btn: shP ? 'Shoot' : 'five' }, s.t);
+      }
+      if (!ir) return null;
+      if (!ir.ok) return result(Object.assign({}, ir), s.t);
+      // Tess cancel: left stick to the ball's side. From the code the double touch bends 45° when the left stick is 34-80° toward
+      // the ball side (and most likely past 80° too); straight on (±34°) is only a small shift. So: ball side, 34-135° off the run.
+      const tsBad = () => { const A = ir.A, P = ir.P;
+        if (A.facing === null || A.facing === undefined) return Math.abs(sdiff(P.lsDir, A.rsDir)) > 56;
+        const e = sdiff(P.lsDir, A.facing), side = Math.sign(sdiff(A.rsDir, A.facing));
+        return !(Math.sign(e) === side && Math.abs(e) >= 34 && Math.abs(e) <= 135); };
+      if (opts.lsMatchRs && tsBad())
+        return result(Object.assign({}, ir, { ok: false, code: 'TS_LS_DIR', lsDir: ir.P.lsDir, rsDir: ir.A.rsDir }), s.t);
+      S.state = 'shot';
+      S.D = { tFire: ir.P.tp, dt: ir, tShot: null, rel: null, dashAtShot: null, cancelled: false };
+      if (S.lastShP && S.lastShP.t >= ir.P.tp) { S.D.tShot = S.lastShP.t; S.D.dashAtShot = S.lastShP.d; if (!S.lastShP.d) S.kcUsed = false; S.state = 'cancel'; }
+      return null;
+    }
+    const base = () => ({ D, A: D.dt.A, P: D.dt.P, dtCode: D.dt.code, exit: D.dt.exit, gap: D.dt.gap, lsMin: D.dt.lsMin, rsAtPush: D.dt.rsAtPush,
+                          shotAfter: D.tShot !== null ? D.tShot - D.tFire : null });
+    if (S.state === 'shot') {
+      if (combo && shP) { D.tShot = s.t; const b = base(); b.cancelAfter = 0; return result(Object.assign({ ok: false, code: 'TC_SAME_TIME' }, b), s.t); }
+      if (combo || dP || fP) return result(Object.assign({ ok: false, code: 'TC_CANCEL_NO_SHOT', lone: !combo }, base()), s.t);   // R1 / R2 before Shoot
+      if (shP) { D.tShot = s.t; D.dashAtShot = d; if (!d) S.kcUsed = false; S.state = 'cancel'; return null; }
+      if (s.t - D.tFire > (L() ? TC.LEARN_END : TC.SHOT_END)) return result(Object.assign({ ok: false, code: 'TC_NO_SHOT' }, base()), s.t);
+      return null;
+    }
+    if (S.state === 'cancel') {
+      if (shR && D.rel === null) D.rel = s.t;
+      if (shP) return result(Object.assign({ ok: false, code: 'SHOOT_AGAIN' }, base()), s.t);
+      if (!combo) { if (dP && !f) S.lone = 'd'; else if (fP && !d) S.lone = 'f'; }
+      if (S.lone && !combo && ((S.lone === 'd' && !d && p.d) || (S.lone === 'f' && !f && p.f)))
+        return result(Object.assign({ ok: false, code: 'LONE_CANCEL', which: S.lone }, base()), s.t);
+      if (combo) {
+        const b = base(); b.cancelAfter = s.t - D.tShot; b.cancelVsSend = s.t - D.send; b.tCancel = s.t; b.lsAtCancel = lm; b.dirCancel = la;
+        b.held = D.rel === null;
+        if (b.cancelAfter < TC.STEP) return result(Object.assign({ ok: false, code: 'TC_SAME_TIME' }, b), s.t);
+        if (!L() && s.t > D.deadline) return result(Object.assign({ ok: false, code: 'TC_LATE' }, b), s.t);
+        if (S.kcUsed) return result(Object.assign({ ok: false, code: 'TC_STUCK' }, b), s.t);
+        S.kcUsed = true; D.cancelled = true;
+        const warns = [];
+        if (b.shotAfter < TC.SHOT_FROM) warns.push(`Shoot came ${Math.round(b.shotAfter)} ms after the double touch fired; the game takes a shot from ~280 ms (an earlier press may be dropped — not proven)`);
+        if (lm < TC.TILT) warns.push('left stick in the middle at the cancel: he only walks off (~5 km/h). Point it where you want to go');
+        if (D.dashAtShot) warns.push('R1 was held at the Shoot press — fine now, but let go of R1 as you press Shoot or the next cancel can lock');
+        if (L()) return result(Object.assign({ ok: true, code: 'TC_SEQ_OK', warns }, b), s.t);
+        return result(Object.assign({ ok: true, code: warns.length ? 'TC_GOOD' : 'TC_PERFECT', warns }, b), s.t);
+      }
+      if (!L() && s.t > D.deadline) { const b = base(); b.held = D.rel === null; return result(Object.assign({ ok: false, code: 'TC_LATE', noCancel: true }, b), s.t); }
+      if (L() && s.t - D.tShot > TC.LEARN_END) return result(Object.assign({ ok: false, code: 'TC_NO_CANCEL' }, base()), s.t);
+      return null;
+    }
+    return null;
+  }
+  return { step, S };
+}
+// ---- Left-stick release: does the stick really get back to the centre? ----
+// The game's centre = under the 20% line after its dead zone = ~35% real travel (certain). Under ~15% = a clean spring-back.
+const RL = { ARM: 0.8, ARM_MS: 120, START: 0.7, NEU: 0.35, CLEAN: 0.15, ONLY_MS: 500, NEXT_MS: 2000, SLOW: 200, DIR_TOL: 45,
+             X_MAX: 300 };   // ✕ 'I'm centred' must come within 0.3 s of letting go (real-move speed), also in Learn
+function makeReleaseDetector(opts) {
+  // opts.variant(): 'only' | 'rs' | 'dash'; opts.getTarget(): {facing} or null
+  const S = { state: 'idle', prev: null, outT: null, outDir: null, R: null, cooldown: false };
+  function result(r, t) { S.state = 'idle'; S.R = null; S.outT = null; S.cooldown = true; r.t = t; return r; }
+  function step(s) {
+    const lm = mag(s.lx, s.ly), la = ang(s.lx, s.ly), rm = mag(s.rx || 0, s.ry || 0), d = !!s.dash, xb = !!s.xb;
+    const p = S.prev; S.prev = { t: s.t, lm, rm, d, xb };
+    if (!p) return null;
+    const v = opts.variant ? opts.variant() : 'only';
+    const xP = xb && !p.xb;
+    if (S.cooldown) { if (rm < 0.3 && !d && !xb && (v === 'only' ? lm < RL.START : true)) S.cooldown = false; else return null; }
+    if (S.state === 'idle') {
+      if (lm >= RL.ARM) { if (S.outT === null) S.outT = s.t; S.outDir = la; if (s.t - S.outT >= RL.ARM_MS) S.state = 'out'; }
+      else S.outT = null;
+      return null;
+    }
+    if (S.state === 'out') {
+      if (v === 'x' && xP) return result({ ok: false, code: 'XC_EARLY', atX: lm, runDir: S.outDir }, s.t);
+      if (lm >= RL.ARM) { S.outDir = la; return null; }
+      if (lm < RL.START) {
+        const tgt = opts.getTarget ? opts.getTarget() : null;
+        if (tgt && Math.abs(sdiff(S.outDir, tgt.facing)) > RL.DIR_TOL) return result({ ok: false, code: 'RL_DIR', runDir: S.outDir }, s.t);
+        S.R = { tRel: s.t, low: lm, t35: lm < RL.NEU ? 0 : null, t15: lm < RL.CLEAN ? 0 : null, runDir: S.outDir };
+        S.state = 'rel';
+      }
+      return null;
+    }
+    if (S.state === 'rel') {
+      const R = S.R, el = s.t - R.tRel;
+      if (lm < R.low) R.low = lm;
+      if (R.t35 === null && lm < RL.NEU) R.t35 = el;
+      if (R.t15 === null && lm < RL.CLEAN) R.t15 = el;
+      const base = { low: R.low, t35: R.t35, t15: R.t15, R };
+      if (v === 'x') {
+        if (xP) {
+          const b = Object.assign({ atX: lm, xAfter: el, tX: s.t, runDir: R.runDir }, base);
+          if (el > RL.X_MAX) return result(Object.assign({ ok: false, code: 'XC_LATE' }, b), s.t);
+          if (lm >= RL.NEU) return result(Object.assign({ ok: false, code: 'XC_NOT' }, b), s.t);
+          return result(Object.assign({ ok: true, code: lm < RL.CLEAN ? 'XC_PERFECT' : 'XC_OK' }, b), s.t);
+        }
+        if (lm >= RL.ARM && el > 150) { S.state = 'out'; S.outDir = la; S.R = null; return null; }
+        if (el > 1500) return result(Object.assign({ ok: false, code: 'XC_NONE' }, base), s.t);
+        return null;
+      }
+      if (v === 'only') {
+        if (el >= RL.ONLY_MS || (lm >= RL.START && el > 60)) {
+          if (R.low >= RL.NEU) return result(Object.assign({ ok: false, code: 'RL_HALF' }, base), s.t);
+          if (R.low < RL.CLEAN && R.t35 <= RL.SLOW) return result(Object.assign({ ok: true, code: 'RL_PERFECT' }, base), s.t);
+          return result(Object.assign({ ok: true, code: 'RL_OK' }, base), s.t);
+        }
+        return null;
+      }
+      const next = v === 'rs' ? (p.rm < 0.8 && rm >= 0.8) : (d && !p.d);
+      if (next) {
+        const b = Object.assign({ atNext: lm, nextAfter: el, tNext: s.t }, base);
+        if (R.low >= RL.NEU) return result(Object.assign({ ok: false, code: 'NX_HALF' }, b), s.t);
+        if (lm >= RL.NEU) return result(Object.assign({ ok: false, code: 'NX_UP' }, b), s.t);
+        return result(Object.assign({ ok: true, code: lm < RL.CLEAN ? 'NX_PERFECT' : 'NX_OK' }, b), s.t);
+      }
+      if (lm >= RL.ARM && el > 150) { S.state = 'out'; S.outDir = la; S.R = null; return null; }   // ran again: start over
+      if (el > RL.NEXT_MS) return result(Object.assign({ ok: false, code: 'NX_NONE' }, base), s.t);
+      return null;
+    }
+    return null;
+  }
+  return { step, S };
+}
+// ---- Shot cancel direction change: run → Shoot (stick straight) → R1+R2 with the stick on the new direction ----
+// Rules (shot_cancel_2026-12-11, certain unless noted): Kick Cancel = fresh press of Dash or button 5 while the other is held, only while
+// a shot is in progress, not in the Shoot-press step; window until ~0.26 s after the shot is sent; locked after a cancel until Dash is
+// seen up during a shot. Above ~16 km/h a stick turned 60–120° when the shot is sent can give the turning-shot motion; its 45° version
+// can't be cancelled (others until just before contact). The cancel's dribble goes toward the stick (neutral = ~5 km/h walk).
+const SC = { RUN: 0.6, RUN_RECENT: 500, DIR_TOL: 45, TURN_TOL: 30, TILT: 0.35, LEARN_END: 8000 };
+function makeShotCancelDetector(opts) {
+  const S = { state: 'idle', prev: null, kcUsed: false, runDir: null, runT: -1e9, sprintT: -1e9, D: null, cooldown: false };
+  const L = () => !!(opts.isLearn && opts.isLearn());
+  const sc = () => (opts.scale ? opts.scale() : 1);
+  function result(r, t) { S.state = 'idle'; S.D = null; S.lone = null; S.cooldown = true; r.t = t; return r; }
+  function readSent(D, lm, la) {   // the stick at the moment the shot is sent (turning-shot check, sprint only)
+    const off = sdiff(la, D.facing); D.sentRead = { lm, off };
+    if (D.sprint && lm >= SC.TILT && Math.abs(off) >= 60 && Math.abs(off) <= 120) D.turnShot = true;
+  }
+  function step(s) {
+    const lm = mag(s.lx, s.ly), la = ang(s.lx, s.ly), d = !!s.dash, f = !!s.five, sh = !!s.shoot;
+    const p = S.prev; S.prev = { t: s.t, d, f, sh, lm, la };
+    if (!p) return null;
+    const fP = f && !p.f, dP = d && !p.d, shP = sh && !p.sh, shR = !sh && p.sh;
+    const combo = (dP && f) || (d && fP);
+    if (lm >= SC.RUN && S.state === 'idle') { S.runDir = la; S.runT = s.t; if (d) S.sprintT = s.t; }
+    const D = S.D;
+    if (D) {
+      const send = D.rel !== null ? Math.min(D.rel, D.tShot + TC.SEND_FULL) : D.tShot + TC.SEND_FULL;
+      D.send = send; D.deadline = send + TC.CANCEL_AFTER_SEND * sc();
+      D.active = s.t < send + TC.CONTACT_AFTER_SEND && !D.cancelled;
+      if (D.active && !d) S.kcUsed = false;                    // re-arm: Dash up while a shot is in progress
+      if (D.sentRead === undefined && D.rel === null && !shR && s.t >= send) readSent(D, lm, la);   // held Shoot: sent when the gauge fills
+    }
+    if (S.cooldown) { if (!f && !sh) S.cooldown = false; return null; }
+    if (S.state === 'idle') {
+      if (!shP) return null;
+      const tgt = opts.getTarget ? opts.getTarget() : null;
+      if (s.t - S.runT > SC.RUN_RECENT || S.runDir === null) return result({ ok: false, code: 'SC_NO_RUN' }, s.t);
+      if (tgt && Math.abs(sdiff(S.runDir, tgt.facing)) > SC.DIR_TOL) return result({ ok: false, code: 'SC_RUN_DIR', runDir: S.runDir }, s.t);
+      const facing = tgt ? tgt.facing : S.runDir;
+      S.D = { tShot: s.t, rel: null, facing, tgt, sprint: s.t - S.sprintT < 300, dashAtShot: d, lsAtShot: lm, offAtShot: sdiff(la, facing), cancelled: false };
+      if (!d) S.kcUsed = false;
+      if (combo) return result({ ok: false, code: 'SC_SAME_TIME', D: S.D, cancelAfter: 0, tCancel: s.t }, s.t);
+      S.state = 'cancel';
+      return null;
+    }
+    if (S.state === 'cancel') {
+      if (shR && D.rel === null) { D.rel = s.t; if (D.sentRead === undefined && s.t <= D.tShot + TC.SEND_FULL) readSent(D, p.lm, p.la); }
+      if (shP) return result({ ok: false, code: 'SHOOT_AGAIN', D }, s.t);
+      if (!combo) { if (dP && !f) S.lone = 'd'; else if (fP && !d) S.lone = 'f'; }
+      if (S.lone && !combo && ((S.lone === 'd' && !d && p.d) || (S.lone === 'f' && !f && p.f))) return result({ ok: false, code: 'LONE_CANCEL', which: S.lone, D }, s.t);
+      if (combo) {
+        const b = { D, cancelAfter: s.t - D.tShot, cancelVsSend: s.t - D.send, tCancel: s.t, lsAtCancel: lm, dirCancel: la, turn: sdiff(la, D.facing),
+                    sprint: D.sprint, held: D.rel === null };
+        if (b.cancelAfter < TC.STEP) return result(Object.assign({ ok: false, code: 'SC_SAME_TIME' }, b), s.t);
+        if (!L() && s.t > D.deadline) return result(Object.assign({ ok: false, code: 'SC_LATE' }, b), s.t);
+        if (S.kcUsed) return result(Object.assign({ ok: false, code: 'SC_STUCK' }, b), s.t);
+        S.kcUsed = true; D.cancelled = true;
+        if (D.turnShot && s.t >= D.send) return result(Object.assign({ ok: false, code: 'SC_TURNSHOT', sentOff: D.sentRead.off }, b), s.t);
+        if (lm < SC.TILT) return result(Object.assign({ ok: false, code: 'SC_NEUTRAL' }, b), s.t);
+        if (D.tgt) { const want = (D.tgt.facing + D.tgt.turn + 360) % 360; b.want = want;
+          if (Math.abs(sdiff(la, want)) > SC.TURN_TOL) return result(Object.assign({ ok: false, code: 'SC_WRONG_DIR' }, b), s.t); }
+        const warns = [];
+        if (D.dashAtShot) warns.push('R1 was down at the Shoot press — let go of R1 as you press Shoot, or the next cancel locks');
+        if (!D.sprint && D.lsAtShot >= SC.TILT && Math.abs(D.offAtShot) > 45) warns.push('the stick was already turned at the Shoot press — fine at jog, but at sprint keep it straight until the cancel');
+        if (L()) return result(Object.assign({ ok: true, code: 'SC_SEQ_OK', warns }, b), s.t);
+        return result(Object.assign({ ok: true, code: warns.length ? 'SC_GOOD' : 'SC_PERFECT', warns }, b), s.t);
+      }
+      if (!L() && s.t > D.deadline) return result({ ok: false, code: 'SC_LATE', noCancel: true, D, held: D.rel === null }, s.t);
+      if (L() && s.t - D.tShot > SC.LEARN_END) return result({ ok: false, code: 'SC_NO_CANCEL', D }, s.t);
+      return null;
+    }
+    return null;
+  }
+  return { step, S };
+}
+if (typeof module !== 'undefined') module.exports = { DT, ST, TC, RL, SC, makeDetector, makeSharpDetector, makeTessDetector, makeReleaseDetector, makeShotCancelDetector, ang, sdiff, clock, clockH };
+</script>
+
+<script>
+// ---- UI ----
+const $ = id => document.getElementById(id);
+const BUF = []; const BUFMS = 3000;
+let target = null, mode = 'prompt', learn = true, test = null, frozen = null;
+const stats = { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} };
+const NAMES = { RS_RELEASED: 'Right stick let go too early', LS_NOT_RELEASED: 'Left stick not back to centre',
+  TOO_SLOW: 'Left push too slow', NO_PUSH: 'No left-stick push', WRONG_ORDER: 'Left stick pushed first', LS_AGAIN: 'Wrong stick — left instead of right',
+  RS_SOFT: 'Right stick flick too soft', NOT_SIDEWAYS: 'Right stick not to the side', WRONG_SIDE: 'Wrong side',
+  ST_LS_HELD: 'Left stick not back to centre', ST_DIR_EARLY: 'Direction pushed before the 1st tap', ST_TAPS_SLOW: 'Taps too far apart',
+  ST_NO_DIR: 'No direction on the 2nd tap', ST_DIR_LATE: 'Direction came after the 2nd tap', ST_WRONG_DIR: 'Wrong direction',
+  ST_HELD: '1st tap held too long', ST_ONE_TAP: 'Only one tap',
+  TC_NO_SHOT: 'No shot after the double touch', TC_CANCEL_NO_SHOT: 'Cancel pressed before Shoot', BTN_EARLY: 'Button too early', LONE_CANCEL: 'Only one button for the cancel', SHOOT_AGAIN: 'Shoot pressed again', TC_SAME_TIME: 'Cancel pressed together with Shoot',
+  TC_LATE: 'Cancel too late — the shot went off', TC_STUCK: 'Cancel locked (R1 not let go)', TC_NO_CANCEL: 'No cancel', TS_LS_DIR: 'Left stick not to the same side',
+  RL_HALF: 'Not back in the centre', RL_DIR: 'Ran the wrong way', NX_HALF: 'Not centred before the next input', NX_UP: 'Pushed again before the next input', NX_NONE: 'No next input',
+  SC_NO_RUN: 'Not running at the Shoot press', SC_RUN_DIR: 'Ran the wrong way', SC_SAME_TIME: 'Cancel together with Shoot', SC_LATE: 'Cancel too late — the shot went off',
+  SC_STUCK: 'Cancel locked (R1 not let go)', SC_TURNSHOT: 'Stick turned before the shot was sent (sprint)', SC_NEUTRAL: 'Stick in the middle at the cancel', SC_WRONG_DIR: 'Wrong new direction', SC_NO_CANCEL: 'No cancel',
+  XC_NOT: 'Felt centred, but not centre', XC_LATE: '✕ too late', XC_EARLY: '✕ while still pushing', XC_NONE: 'No ✕' };
+let combo = 'dt';
+const RULES = {
+  dt: document.getElementById('rulesCard').innerHTML,
+  st: `<b>Sharp touch, the game's rule (from the code):</b><br>
+      • <b>Two Dash presses within 0.2 s</b> fire it — on the <b>2nd press</b>.<br>
+      • At the 2nd press the <b>left stick must be pushed</b> (past ~35%) — that's the direction of the knock.<br>
+      • A 1st press held ~0.25 s or longer is just normal Dash, not a tap.<br>
+      Your order: <b>1. left stick back to the centre → 2. tap Dash → 3. tap Dash again with the left stick on the new direction.</b><br>
+      Step 1 is your choice, not a game rule (switch it off at the top). The centre brakes you a little.<br>
+      From the code: up to 45° turn the stick and tap together; at 60° and wider the plain cut is as quick or quicker.`,
+  tc: `<b>Double touch cancel, the game's rules (from the code):</b><br>
+      1–3. <b>Double touch</b> as usual: left stick to the centre → right stick hard to the side and hold → push the left stick.<br>
+      4. <b>Press Shoot</b>. The game takes a shot from ~0.28 s after the double touch starts.<br>
+      5. <b>Super Cancel = R1 + R2</b> (Dash + the other trigger), with the left stick pointing where you want to go.<br>
+      • It only works <b>while the shot is in progress</b>, and <b>not in the same instant</b> as the Shoot press (at least ~0.02 s after).<br>
+      • One of the two buttons must be <b>freshly pressed while the other is already down</b> — either order.<br>
+      • Window: until ~<b>0.26 s after the shot is sent</b> (sent = when you let go of Shoot, or ~0.27 s after the press if you hold it). Holding Shoot and cancelling during the charge is the safest.<br>
+      • After a cancel, the next one is <b>locked until R1 is let go while a shot is in progress</b> — so let go of R1 as you press Shoot.<br>
+      • Left stick in the middle at the cancel = he only walks off (~5 km/h).`,
+  sc: `<b>Shot cancel turn, the game's rules (from the code):</b><br>
+      1. <b>Run</b> (jog, or sprint with R1).<br>
+      2. <b>Press Shoot with the stick still pointing where you run.</b> At sprint, a stick turned 60–120° when you let go of Shoot can make the game pick its turning-shot motion — one version of it <b>can't be cancelled</b>. (At jog this never happens.)<br>
+      3. <b>Let go of R1 as you press Shoot.</b> After a cancel the next one is locked until R1 is seen up while a shot is in progress — that's why it fails at sprint.<br>
+      4. <b>R1 + R2</b> with the stick on the new direction — <b>not</b> in the same instant as Shoot, and within ~0.26 s after the shot is sent (sent = you let go of Shoot, or ~0.27 s after the press if you hold it). Holding Shoot and cancelling during the charge is the safest.<br>
+      • He goes toward the stick at the cancel (Dash-touch speed); stick in the middle = he only walks.<br>
+      • Likely faster than a plain sprint turn: ~0.35–0.5 s to the turning touch vs ~0.6–1.5 s (estimate, not measured).`,
+  rl: `<b>Left stick release — why it matters (from the code):</b><br>
+      • The game only counts the left stick as <b>centred under ~35%</b> of its travel (its 20% line after the dead zone).<br>
+      • Above that it still reads a direction: no fresh push for the double touch, no real neutral.<br>
+      • <b>Clean</b> = under ~15%: let the stick <b>spring back</b> — take the thumb's pressure off, don't pull it back with the thumb (pulling usually stops at 20–40%).<br>
+      <b>Modes:</b> <i>Release only</i> = lowest point and how fast. <i>Release → flick / Dash</i> = where the stick really was when you did the next input — your double touch / sharp touch moment.<br>
+      <b>Hidden</b> = no live stick: go by feel, then see the truth after each rep. That retrains the "I think it's centred" feeling.`,
+  ts: `<b>Tess cancel (from the code):</b><br>
+      It is a <b>double touch with both sticks to the same side</b>, then Shoot, then Super Cancel.<br>
+      1. <b>Left stick back to the centre</b> (let go of your run).<br>
+      2. <b>Right stick hard to the side</b> (e.g. to 6 when running to 3) — <b>keep holding</b>.<br>
+      3. <b>Left stick to the same side</b> (6), fresh from the centre, within ~0.3 s → the double touch fires. The left stick on the ball's side makes it bend (~45°) instead of a small straight shift.<br>
+      4. <b>Shoot</b> (taken from ~0.28 s after the double touch starts).<br>
+      5. <b>R1 + R2</b>, not in the same instant as Shoot, within ~0.26 s after the shot is sent. Let go of R1 as you press Shoot, or the next cancel locks.`
+};
+
+// small picture: blue arrow = run (left stick), orange arrow = where the ball goes (right stick)
+function drawPic(t) {
+  const c = $('pic'), g = c.getContext('2d'), W = c.width, m = W / 2, R = W / 2 - 6;
+  g.clearRect(0, 0, W, W);
+  g.strokeStyle = '#2a3642'; g.lineWidth = 2; g.beginPath(); g.arc(m, m, R, 0, 7); g.stroke();
+  g.fillStyle = '#8fa1b3'; g.font = 'bold 12px system-ui, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  [['12', 0, -1], ['3', 1, 0], ['6', 0, 1], ['9', -1, 0]].forEach(([s, x, y]) => g.fillText(s, m + x * (R - 8), m + y * (R - 8)));
+  if (!t) return;
+  const arrow = (deg, col, len) => {
+    const a = deg * Math.PI / 180, x = m + Math.cos(a) * len, y = m - Math.sin(a) * len;
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 7; g.beginPath(); g.moveTo(m, m); g.lineTo(x, y); g.stroke();
+    g.beginPath(); g.moveTo(x + Math.cos(a) * 9, y - Math.sin(a) * 9);
+    g.lineTo(x + Math.cos(a + 2.4) * 14, y - Math.sin(a + 2.4) * 14); g.lineTo(x + Math.cos(a - 2.4) * 14, y - Math.sin(a - 2.4) * 14); g.fill();
+  };
+  arrow(t.facing, '#4aa3ff', R - 16);
+  if (t.turn !== undefined) arrow((t.facing + t.turn + 360) % 360, '#ff9a3c', R - 16);
+  else if (t.off !== undefined || t.side !== undefined) arrow(t.off !== undefined ? (t.facing + t.off + 360) % 360 : (t.facing + 90 * t.side + 360) % 360, '#ff9a3c', R - 16);
+}
+
+function newTargetST() {
+  if (mode === 'free' && !SESSION) { target = null; drawPic(null); $('prompt').innerHTML = 'Free — any direction<small>' + (learn ? 'Go slow — only the order counts. ' : '') + 'Run any way, then sharp touch: tap Dash, tap Dash again with the new direction.</small>'; return; }
+  const ts = sessTarget();
+  const facing = ts ? ts.facing : [0, 90, 180, 270][Math.floor(Math.random() * 4)];
+  const off = ts ? ts.off : [0, 30, -30, 45, -45][Math.floor(Math.random() * 5)];
+  target = { facing, off };
+  drawPic(target);
+  const to = clockH((facing + off + 360) % 360), rel = $('stRel').value === '1';
+  $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → sharp touch to <b>${to}</b>` +
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}${rel ? 'Left stick back to the centre, ' : ''}tap Dash, tap Dash again with the left stick to ${to}.</small>`;
+}
+const T_RL = [0, 45, 90, 135, 180, 225, 270, 315].map(facing => ({ facing }));
+function newTargetRL() {
+  const ts = sessTarget(); target = ts || T_RL[Math.floor(Math.random() * 8)];
+  if (mode === 'free' && !SESSION) target = null;
+  drawPic(target);
+  const v = $('relVar').value, nx = v === 'rs' ? ' → flick the right stick' : v === 'dash' ? ' → tap Dash' : v === 'x' ? ' → ✕ when centred' : '';
+  $('prompt').innerHTML = (target ? `Run to <b>${clockH(target.facing)}</b> → let go${nx}` : `Run any way → let go${nx}`) +
+    `<small>${v === 'x' ? 'Push the left stick fully, bring it back to where you FEEL the centre is (like in a match), and press ✕ the moment you think it is — within 0.3 s.' : `Push the left stick fully, hold it, then let it spring back to the centre${nx ? ', then' + nx.slice(2) : ''}.`}${$('relBlind').value === '1' ? ' The live stick is hidden: feel it.' : ''}</small>`;
+}
+function newTargetSC() {
+  const ts = sessTarget();
+  if (mode === 'free' && !SESSION) { target = null; drawPic(null); $('prompt').innerHTML = 'Free — any direction<small>' + (learn ? 'Go slow — only the order counts. ' : '') + 'Run any way, Shoot, then R1+R2 with the stick on a new direction.</small>'; return; }
+  target = ts || { facing: [0, 90, 180, 270][Math.floor(Math.random() * 4)], turn: [90, -90, 180][Math.floor(Math.random() * 3)] };
+  drawPic(target);
+  const run = clock(target.facing), to = clock((target.facing + target.turn + 360) % 360);
+  $('prompt').innerHTML = `Run to <b>${run}</b> → shoot → cancel to <b>${to}</b>` +
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}Jog or sprint (R1). Shoot with the stick still on ${run}, let go of R1 as you press Shoot, then R1+R2 with the stick to ${to}.</small>`;
+}
+function newTarget() {
+  if (combo === 'st') return newTargetST();
+  if (combo === 'sc') return newTargetSC();
+  if (combo === 'rl') return newTargetRL();
+  if (mode === 'free' && !SESSION) { target = null; drawPic(null); $('prompt').innerHTML = 'Free — any direction<small>' + (learn ? 'Go slow — only the order counts. ' : '') + 'Run with the left stick any way, then do a double touch to either side.</small>'; return; }
+  const ts = sessTarget();
+  const facing = ts ? ts.facing : (combo === 'ts' ? [0, 180] : [0, 90, 180, 270])[Math.floor(Math.random() * (combo === 'ts' ? 2 : 4))];
+  const side = ts ? ts.side : (Math.random() < 0.5 ? 1 : -1);
+  target = { facing, side };
+  drawPic(target);
+  const rsClock = clock((facing + 90 * side + 360) % 360);
+  if (combo === 'ts') { $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → both sticks to <b>${rsClock}</b> → shoot → cancel` +
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}Left stick to the centre, right stick to ${rsClock} and hold, left stick to ${rsClock}, Shoot, then R1+R2.</small>`; return; }
+  if (combo === 'tc') { $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → double touch to <b>${rsClock}</b> → shoot → cancel` +
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}Double touch, then Shoot, then R1+R2 with the left stick where you want to go.</small>`; return; }
+  $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → double touch to <b>${rsClock}</b>` +
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}Hold left stick to ${clock(facing)}, let it go, right stick to ${rsClock} and hold, push left stick.</small>`;
+}
+let winScale = 1;
+const detDT = makeDetector({ getTarget: () => target, isLearn: () => learn, scale: () => winScale });
+const detST = makeSharpDetector({ getTarget: () => target, isLearn: () => learn, scale: () => winScale, needRelease: () => $('stRel').value === '1' });
+const detTC = makeTessDetector({ getTarget: () => target, isLearn: () => learn, scale: () => winScale });
+const detSC = makeShotCancelDetector({ getTarget: () => target, isLearn: () => learn, scale: () => winScale });
+const detRL = makeReleaseDetector({ variant: () => $('relVar').value, getTarget: () => target });
+const detTS = makeTessDetector({ getTarget: () => target, isLearn: () => learn, scale: () => winScale, lsMatchRs: true });
+let det = detDT;
+
+// live step checklist (Learn helps most, shown in every mode)
+function renderStepsST(lm, dash) {
+  const S = detST.S, A = S.A, rel = $('stRel').value === '1';
+  const li = (ok, now, txt) => `<div style="padding:4px 0;font-size:16px;${now ? 'color:var(--warn);font-weight:600' : ok ? 'color:var(--ok)' : 'color:var(--dim)'}">${ok ? '✅' : now ? '👉' : '⬜'} ${txt}</div>`;
+  const s1 = A ? A.lsAtP1 < ST.NEU : lm < ST.NEU;
+  const s2 = S.state === 'tap1' || S.state === 'pend';
+  const s3 = S.state === 'pend';
+  const cur = rel && !s1 ? 1 : !s2 ? 2 : !s3 ? 3 : 0;
+  $('steps').innerHTML = '<b>Steps</b>' +
+    (rel ? li(s1, cur === 1, '1. Left stick back to the centre') : '') +
+    li(s2, cur === 2, (rel ? '2' : '1') + '. Tap Dash once (quick)') +
+    li(s3, cur === 3, (rel ? '3' : '2') + '. Tap Dash again — left stick on the new direction') +
+    (s2 && !s3 ? `<div class="how">Now push the direction and tap Dash again${learn ? '' : ' — within 0.2 s'}.</div>` : '');
+}
+let LIVEB = { dash: false, five: false, shoot: false };
+function renderStepsTC(lm, rm) {
+  const T = det.S, I = T.inner.S, A = I.armed, inDT = T.state === 'dt';
+  const li = (ok, now, txt) => `<div style="padding:3px 0;font-size:15px;${now ? 'color:var(--warn);font-weight:600' : ok ? 'color:var(--ok)' : 'color:var(--dim)'}">${ok ? '✅' : now ? '👉' : '⬜'} ${txt}</div>`;
+  const s1 = !inDT || (A ? Math.min(A.lsMinBefore, A.lsMinAfter) < DT.NEU : lm < DT.NEU);
+  const s2 = !inDT || ((I.state === 'armed' || I.state === 'pend') && rm >= DT.RS_HARD);
+  const s3 = !inDT || I.state === 'pend';
+  const s4 = T.state === 'cancel';
+  const cur = !s1 ? 1 : !s2 ? 2 : !s3 ? 3 : !s4 ? 4 : 5;
+  const other = $('dashBtn').value === '7' ? 'R1' : 'R2', dn = $('dashBtn').value === '7' ? 'R2' : 'R1';
+  const btn = (on, t) => `<span style="display:inline-block;min-width:34px;text-align:center;padding:2px 6px;margin-right:6px;border-radius:6px;border:1px solid var(--rs);${on ? 'background:var(--rs);color:#000' : 'color:var(--rs)'}">${t}</span>`;
+  $('steps').innerHTML = '<b>Steps</b>' +
+    li(s1, cur === 1, '1. Left stick back to the centre') +
+    li(s2, cur === 2, combo === 'ts' && target ? `2. Right stick to ${clock((target.facing + 90 * target.side + 360) % 360)} — keep holding` : '2. Right stick hard to the side — keep holding') +
+    li(s3, cur === 3, combo === 'ts' && target ? `3. Left stick to ${clock((target.facing + 90 * target.side + 360) % 360)} too → double touch` : '3. Push the left stick → double touch') +
+    li(s4, cur === 4, '4. Press Shoot') +
+    li(false, cur === 5, `5. ${dn} + ${other} (cancel) — left stick where you want to go`) +
+    `<div class="how" style="margin-top:6px">Live: ${btn(LIVEB.shoot, 'Shoot')}${btn(LIVEB.dash, dn)}${btn(LIVEB.five, other)}</div>`;
+}
+// running score for the ✕ test: how often your felt centre is the game's centre, your average, your worst directions
+let CALIB = [];
+function calibLine() {
+  const v = CALIB.slice(-20); if (!v.length) return '';
+  const inC = v.filter(c => c.at < RL.NEU).length, avg = v.reduce((a, c) => a + c.at, 0) / v.length;
+  const byDir = {}; v.forEach(c => { const k = clockH(c.dir); (byDir[k] = byDir[k] || []).push(c.at); });
+  const worst = Object.entries(byDir).map(([k, a]) => [k, a.reduce((x, y) => x + y, 0) / a.length, a.length]).filter(x => x[2] >= 2).sort((a, b) => b[1] - a[1])[0];
+  return `<div style="margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px"><b>Your felt centre (last ${v.length})</b><br>` +
+    `Really centre: <b class="${inC / v.length >= 0.8 ? 'ok' : 'bad'}">${inC} / ${v.length}</b> · average real: <b>${Math.round(avg * 100)}%</b>` +
+    (worst && worst[1] >= 0.2 ? `<br>Worst after running to <b>${worst[0]}</b>: average ${Math.round(worst[1] * 100)}%` : '') + '</div>';
+}
+function renderStepsRL(lm) {
+  const S = detRL.S, blind = $('relBlind').value === '1', v = $('relVar').value;
+  const li = (ok, now, txt) => `<div style="padding:3px 0;font-size:15px;${now ? 'color:var(--warn);font-weight:600' : ok ? 'color:var(--ok)' : 'color:var(--dim)'}">${ok ? '✅' : now ? '👉' : '⬜'} ${txt}</div>`;
+  const s1 = S.state !== 'idle', s2 = S.state === 'rel';
+  const zone = lm < RL.CLEAN ? ['clean centre', 'var(--ok)'] : lm < RL.NEU ? ['centre (game)', 'var(--warn)'] : ['NOT centre', 'var(--bad)'];
+  $('steps').innerHTML = '<b>Steps</b>' +
+    li(s1, !s1, '1. Left stick fully out (to the arrow) and hold') +
+    li(s2, s1 && !s2, v === 'x' ? '2. Bring it back to where you feel the centre is' : '2. Let it spring back to the centre') +
+    (v !== 'only' ? li(false, s2, `3. ${v === 'rs' ? 'Flick the right stick' : v === 'x' ? 'Press ✕ the moment you think it is centred (within 0.3 s)' : 'Tap Dash'}`) : '') +
+    (v === 'x' ? calibLine() : '') +
+    (blind ? '<div class="how" style="margin-top:8px">Live stick hidden — feel it. The truth shows after each rep.</div>'
+           : `<div style="margin-top:8px;font-size:30px;font-weight:700;color:${zone[1]}">${Math.round(lm * 100)}% <span style="font-size:15px">${zone[0]}</span></div>`);
+}
+function renderStepsSC(lm) {
+  const S = detSC.S, D = S.D;
+  const li = (ok, now, txt) => `<div style="padding:3px 0;font-size:15px;${now ? 'color:var(--warn);font-weight:600' : ok ? 'color:var(--ok)' : 'color:var(--dim)'}">${ok ? '✅' : now ? '👉' : '⬜'} ${txt}</div>`;
+  const run = target ? clock(target.facing) : 'any way', to = target ? clock((target.facing + target.turn + 360) % 360) : 'the new way';
+  const running = lm >= SC.RUN || S.state === 'cancel', shot = S.state === 'cancel';
+  const cur = !running ? 1 : !shot ? 2 : 3;
+  const other = $('dashBtn').value === '7' ? 'R1' : 'R2', dn = $('dashBtn').value === '7' ? 'R2' : 'R1';
+  const btn = (on, t) => `<span style="display:inline-block;min-width:34px;text-align:center;padding:2px 6px;margin-right:6px;border-radius:6px;border:1px solid var(--rs);${on ? 'background:var(--rs);color:#000' : 'color:var(--rs)'}">${t}</span>`;
+  $('steps').innerHTML = '<b>Steps</b>' +
+    li(running, cur === 1, `1. Run to ${run} (jog, or sprint with ${dn})`) +
+    li(shot, cur === 2, `2. Shoot — stick still on ${run}; let go of ${dn} as you press it`) +
+    li(false, cur === 3, `3. ${dn} + ${other} with the stick to ${to}`) +
+    `<div class="how" style="margin-top:6px">Live: ${btn(LIVEB.shoot, 'Shoot')}${btn(LIVEB.dash, dn)}${btn(LIVEB.five, other)}</div>`;
+}
+function renderSteps(lm, rm) {
+  if (SESSION && SESSION.ph && !SESSION.ph.steps) { $('steps').innerHTML = '<b>Steps</b><div class="how" style="padding:6px 0">Hidden in this phase — do it from memory.</div>'; return; }
+  if (combo === 'st') return renderStepsST(lm, rm);
+  if (combo === 'tc' || combo === 'ts') return renderStepsTC(lm, rm);
+  if (combo === 'rl') return renderStepsRL(lm);
+  if (combo === 'sc') return renderStepsSC(lm);
+  const S = det.S, A = S.armed;
+  const s1 = A ? Math.min(A.lsMinBefore, A.lsMinAfter) < DT.NEU : lm < DT.NEU;
+  const s2 = (S.state === 'armed' || S.state === 'pend') && rm >= DT.RS_HARD;
+  const s3 = S.state === 'pend';
+  const li = (ok, now, txt) => `<div style="padding:4px 0;font-size:16px;${now ? 'color:var(--warn);font-weight:600' : ok ? 'color:var(--ok)' : 'color:var(--dim)'}">${ok ? '✅' : now ? '👉' : '⬜'} ${txt}</div>`;
+  const cur = !s1 ? 1 : !s2 ? 2 : !s3 ? 3 : 0;
+  $('steps').innerHTML = '<b>Steps</b>' +
+    li(s1, cur === 1, '1. Left stick back to the centre') +
+    li(s2, cur === 2, '2. Right stick hard to the side — keep holding') +
+    li(s3, cur === 3, '3. Push the left stick (right stick still held)') +
+    (s2 && !s3 ? '<div class="how">Now push the left stick. Don\'t let go of the right stick yet.</div>' : '');
+}
+
+// every result is just Right or Wrong: all game-accepted results head as '✅ Right' (tips stay in the text below)
+function explain(r) { const e = explainRaw(r); if (e[1] === 'ok') e[0] = '✅ Right'; return e; }
+function explainRaw(r) {
+  const ms = v => `${Math.round(v)} ms`, pc = v => `${Math.round(v * 100)}%`;
+  switch (r.code) {
+    case 'SEQ_OK': return ['✅ Right order', 'ok', `Left centre → right flick held → left push. Exit: ${r.exit || '—'}.` +
+      `<br><span class="how">Flick → push took ${ms(r.gap)}. In a match it must be under ~300 ms${r.gap <= 300 ? ' — you already are.' : '. When the order is automatic, switch Timing to Match timing.'}</span>` + (r.warns && r.warns.length ? `<br><span class="warn">${r.warns.join('; ')}.</span>` : '')];
+    case 'PERFECT': return ['✅ Perfect', 'ok', `Clean input. Exit: ${r.exit || '—'}.`];
+    case 'GOOD': return ['✅ Fires', 'ok', `The game takes it. Exit: ${r.exit || '—'}.` + (r.warns.length ? `<br><span class="warn">Tighten up: ${r.warns.join('; ')}.</span>` : '')];
+    case 'RS_RELEASED': return ['❌ Right stick let go too early', 'bad', `You released the right stick <b>${r.early === null ? 'without' : ms(r.early)}</b> ${r.early === null ? 'pushing the left stick first' : 'before the left-stick push'}. The game checks the right stick is <b>still held</b> at the moment of the push. Keep it pinned to the rim, push the left stick, then let both go.`];
+    case 'LS_NOT_RELEASED': return ['❌ Left stick never went back to the centre', 'bad', `Lowest it got: <b>${pc(r.lsMin)}</b> (the game's centre line is ~35%). Holding the left stick blocks the move — it needs a <b>fresh push from the centre</b>. Let it snap back fully before the flick.`];
+    case 'TOO_SLOW': return ['❌ Left push too slow', 'bad', `The left-stick push came <b>${ms(r.gap)}</b> after the flick. The game only looks back about <b>300 ms</b>. Flick and push almost together: "flick–push".`];
+    case 'NO_PUSH': return ['❌ No left-stick push', 'bad', `The right stick was flicked, but the left stick wasn't pushed again within the window. The left-stick push is what fires the double touch.`];
+    case 'LS_AGAIN': return ['❌ Wrong stick — left instead of right', 'bad', `After letting go of the left stick, step 2 is the <b>RIGHT stick</b> hard to the side. You used the <b>left stick</b> (to ${clock(r.lsDir)}) instead. In a match he just runs on — no double touch.`];
+    case 'WRONG_ORDER': return ['❌ Left stick pushed before the flick', 'bad', `Order: <b>let go of left → flick right and hold → push left</b>. Your left push came first, so there was no fresh push after the flick.`];
+    case 'RS_SOFT': return ['❌ Right-stick flick too soft', 'bad', `It only reached <b>${pc(r.rsPeak)}</b>. The game needs about <b>80%</b>. Flick all the way to the rim.`];
+    case 'NOT_SIDEWAYS': return ['❌ Right stick not to the side', 'bad', `It was <b>${Math.round(r.off)}°</b> off your run. It must be <b>30–150°</b> — to the side, not forward or back.`];
+    case 'WRONG_SIDE': return ['❌ Wrong side', 'bad', `The right stick went to the other side. The ball goes where the right stick points — follow the orange arrow.`];
+    case 'ST_SEQ_OK': return ['✅ Right order', 'ok', `Stick centre → tap → tap with direction (${r.off != null ? Math.round(Math.abs(r.off)) + '° off your run' : 'direction read'}).` +
+      (r.warns.length ? `<br><span class="warn">${r.warns.join('; ')}.</span>` : '') +
+      `<br><span class="how">Tap → tap took ${ms(r.gap)}. In a match it must be under 200 ms${r.gap <= 200 ? ' — you already are.' : '. When the order is automatic, switch Timing to Match timing.'}</span>`];
+    case 'ST_PERFECT': return ['✅ Perfect', 'ok', `Quick double tap with the direction on the 2nd tap${r.off != null ? ` (${Math.round(Math.abs(r.off))}° off your run)` : ''}. The game fires the sharp touch.`];
+    case 'ST_GOOD': return ['✅ Fires', 'ok', `The game takes it.` + (r.warns.length ? `<br><span class="warn">Tighten up: ${r.warns.join('; ')}.</span>` : '')];
+    case 'ST_LS_HELD': return ['❌ Left stick never went back to the centre', 'bad', `At the 1st tap the left stick was still at <b>${pc(r.lsAt1)}</b>. Your order starts with the stick back in the middle (under ~35%). Let it go, then tap.`];
+    case 'ST_DIR_EARLY': return ['❌ Direction pushed before the 1st tap', 'bad', `You let the stick go, but pushed the new direction <b>before</b> the 1st tap (stick at ${pc(r.lsAt1)}). Order: <b>centre → tap → push direction + tap</b>.`];
+    case 'ST_TAPS_SLOW': return ['❌ Taps too far apart', 'bad', `The 2nd tap came <b>${ms(r.gap)}</b> after the 1st. The game needs both within <b>200 ms</b> — "ta-tap", one quick double tap.`];
+    case 'ST_NO_DIR': return ['❌ No direction on the 2nd tap', 'bad', `The left stick was in the middle at the 2nd tap (${pc(r.lsAt2)}). The game needs the stick <b>pushed</b> (past ~35%) at the 2nd press — that's where the ball goes.`];
+    case 'ST_DIR_LATE': return ['❌ Direction came after the 2nd tap', 'bad', `You pushed the stick just <b>after</b> the 2nd tap. The game reads the stick at the 2nd press (it looks back 0.2 s, never forward). Push the direction <b>with or just before</b> the 2nd tap.`];
+    case 'ST_WRONG_DIR': return ['❌ Wrong direction', 'bad', `The taps were fine, but the stick pointed <b>${r.off != null ? Math.round(Math.abs(r.off)) + '°' : '?'}</b> ${r.off > 0 ? 'left' : 'right'} of your run, to ${clockH(r.dir)}. Asked: ${target ? clockH((target.facing + target.off + 360) % 360) : '—'}.`];
+    case 'ST_HELD': return ['❌ 1st tap held too long', 'bad', `You held Dash ~0.25 s or more. The game reads that as <b>normal Dash</b>, not a tap. Quick press and release.`];
+    case 'TC_PERFECT': return ['✅ Perfect cancel', 'ok', `Double touch → Shoot → cancel, all in the window. He goes ${r.lsAtCancel >= TC.TILT ? 'toward ' + clock(r.dirCancel) : 'nowhere (stick in the middle)'}.`];
+    case 'TC_GOOD': return ['✅ Cancel works', 'ok', `The game takes it.` + (r.warns.length ? `<br><span class="warn">Tighten up: ${r.warns.join('; ')}.</span>` : '')];
+    case 'TC_SEQ_OK': return ['✅ Right order', 'ok', `Double touch → Shoot → cancel.` + (r.warns.length ? `<br><span class="warn">${r.warns.join('; ')}.</span>` : '') +
+      `<br><span class="how">Shoot → cancel took ${ms(r.cancelAfter)}. In a match the cancel must come within ~0.26 s after the shot is sent (let go of Shoot)${r.cancelVsSend <= TC.CANCEL_AFTER_SEND ? ' — you already are.' : '. When the order is automatic, switch Timing to Match timing.'}</span>`];
+    case 'TC_NO_SHOT': return ['❌ No shot after the double touch', 'bad', `The double touch fired, but Shoot didn't come${learn ? '' : ' within 1.5 s'}. Next: press Shoot (from ~0.28 s after the double touch starts).`];
+    case 'BTN_EARLY': return ['❌ Button too early', 'bad', `You pressed <b>${r.btn === 'Shoot' ? 'Shoot' : 'R2'}</b> while the double touch was still being built. Order: double touch first (left stick back → right stick → left stick), <b>then</b> Shoot, then R1+R2.`];
+    case 'LONE_CANCEL': return ['❌ Only one button for the cancel', 'bad', `You pressed and let go of <b>${r.which === 'd' ? ($('dashBtn').value === '7' ? 'R2' : 'R1') : ($('dashBtn').value === '7' ? 'R1' : 'R2')}</b> alone. The cancel is <b>R1 and R2 together</b> (one held while the other is pressed).`];
+    case 'SHOOT_AGAIN': return ['❌ Shoot pressed again', 'bad', `After Shoot, the next input is <b>R1 + R2</b> (the cancel), not a second Shoot.`];
+    case 'TC_CANCEL_NO_SHOT': return ['❌ Cancel pressed before Shoot', 'bad', `${r.lone ? 'R1 / R2' : 'R1+R2'} came before Shoot. The cancel <b>only exists while a shot is in progress</b>. Order: double touch → <b>Shoot</b> → <b>then</b> R1+R2.`];
+    case 'TC_SAME_TIME': return ['❌ Cancel pressed together with Shoot', 'bad', `You pressed R1+R2 in the same instant as Shoot. The game checks the cancel <b>before</b> the shot exists in that moment, so it's lost and <b>the shot goes off</b>. Press Shoot, then R1+R2 a moment later (even ~0.05 s is enough).`];
+    case 'TC_LATE': return ['❌ Cancel too late — the shot went off', 'bad', r.noCancel ? `No R1+R2 came before the window closed (~0.26 s after the shot was sent${r.held ? ', ~0.53 s after the press since you held Shoot' : ' — you let go of Shoot'}). The ball is kicked.` : `R1+R2 came ${ms(r.cancelVsSend)} after the shot was sent. The window ends at ~260 ms. Cancel sooner, or keep holding Shoot and cancel during the charge (the safest).`];
+    case 'TC_STUCK': return ['❌ Cancel locked — R1 was never let go', 'bad', `After a cancel the game keeps it "used" until it sees <b>R1 up while a shot is in progress</b>. You kept R1 down from the Shoot press, so this cancel did nothing and the shot goes off. <b>Let go of R1 as you press Shoot</b>, then press R1+R2.`];
+    case 'TS_LS_DIR': return ['❌ Left stick not to the same side', 'bad', `The double touch fired, but the left stick went to <b>${clock(r.lsDir)}</b>. For the Tess cancel both sticks go to <b>${clock(r.rsDir)}</b> — the left stick on the ball's side makes it bend instead of a small straight shift.`];
+    case 'RL_PERFECT': return ['✅ Clean release', 'ok', `Down to <b>${Math.round(r.low * 100)}%</b>, centre reached in ${Math.round(r.t35)} ms. That's a real spring-back.`];
+    case 'RL_OK': return ['✅ Centre reached', 'ok', `Lowest <b>${Math.round(r.low * 100)}%</b> — the game counts it as centre (under ~35%)` + (r.low >= RL.CLEAN ? `, but not a clean spring-back (under 15%). <span class="warn">Your thumb is still guiding it back — take the pressure off and let it snap.</span>` : '.') + (r.t35 > RL.SLOW ? ` <span class="warn">Slow: ${Math.round(r.t35)} ms to the centre — you dragged it back.</span>` : '')];
+    case 'RL_HALF': return ['❌ Not back in the centre', 'bad', `It only came back to <b>${Math.round(r.low * 100)}%</b>. You may feel it's in the middle, but the game still reads a direction there (centre is under ~35%). <b>Let go</b> — let the spring bring it back, don't steer it back.`];
+    case 'RL_DIR': return ['❌ Ran the wrong way', 'bad', `You pushed to ${clockH(r.runDir)}, the arrow asked ${target ? clockH(target.facing) : '—'}. Different directions use different thumb angles — train them all.`];
+    case 'SC_PERFECT': return ['✅ Perfect shot cancel', 'ok', `Shoot → cancel in the window, stick ${Math.abs(r.turn) >= 165 ? 'turned back (' + Math.round(Math.abs(r.turn)) + '°)' : Math.round(Math.abs(r.turn)) + '° ' + (r.turn > 0 ? 'left' : 'right') + ' of your run'} (${r.sprint ? 'sprint' : 'jog'}). He turns toward ${clock(r.dirCancel)}.`];
+    case 'SC_GOOD': return ['✅ Cancel works', 'ok', `The game takes it.` + (r.warns.length ? `<br><span class="warn">Tighten up: ${r.warns.join('; ')}.</span>` : '')];
+    case 'SC_SEQ_OK': return ['✅ Right order', 'ok', `Run → Shoot → cancel to ${clock(r.dirCancel)}.` + (r.warns.length ? `<br><span class="warn">${r.warns.join('; ')}.</span>` : '') +
+      `<br><span class="how">Shoot → cancel took ${ms(r.cancelAfter)}. In a match it must come within ~0.26 s after the shot is sent (let go of Shoot)${r.cancelVsSend <= TC.CANCEL_AFTER_SEND ? ' — you already are.' : '. When the order is automatic, switch Timing to Match timing.'}</span>`];
+    case 'SC_NO_RUN': return ['❌ Not running at the Shoot press', 'bad', `Run first (left stick out), then Shoot while still running.`];
+    case 'SC_RUN_DIR': return ['❌ Ran the wrong way', 'bad', `You ran to ${clock(r.runDir)}; the blue arrow asked ${target ? clock(target.facing) : '—'}.`];
+    case 'SC_SAME_TIME': return ['❌ Cancel together with Shoot', 'bad', `R1+R2 came in the same instant as Shoot. The game checks the cancel before the shot exists in that moment, so it's lost and <b>the ball is kicked</b>. Shoot, then R1+R2 a moment later.`];
+    case 'SC_LATE': return ['❌ Cancel too late — the shot went off', 'bad', r.noCancel ? `No R1+R2 before the window closed (~0.26 s after the shot was sent${r.held ? ', ~0.53 s after the press since you held Shoot' : ' — you let go of Shoot'}).` : `R1+R2 came ${ms(r.cancelVsSend)} after the shot was sent; the window ends at ~260 ms. Cancel sooner — or hold Shoot and cancel during the charge (safest).`];
+    case 'SC_STUCK': return ['❌ Cancel locked — R1 was never let go', 'bad', `After a cancel the game keeps it "used" until it sees <b>R1 up while a shot is in progress</b>. You kept R1 down from the Shoot press (sprinting), so this cancel did nothing and the shot goes off. <b>Let go of R1 as you press Shoot</b>, then R1+R2.`];
+    case 'SC_TURNSHOT': return ['❌ Stick turned before the shot was sent', 'bad', `At sprint your stick was already <b>${Math.round(Math.abs(r.sentOff))}°</b> off your run when you let go of Shoot. Above ~16 km/h the game can then pick its <b>turning-shot</b> motion, and one version of it <b>can't be cancelled</b>. Keep the stick straight until R1+R2 — turn it <b>with</b> the cancel.`];
+    case 'SC_NEUTRAL': return ['❌ Stick in the middle at the cancel', 'bad', `The cancel worked, but with the stick in the middle he only walks off (~5 km/h). Point the stick to the new direction as you press R1+R2.`];
+    case 'SC_WRONG_DIR': return ['❌ Wrong new direction', 'bad', `At the cancel your stick pointed to <b>${clock(r.dirCancel)}</b>; the orange arrow asked <b>${clock(r.want)}</b>. He goes where the stick points at the cancel.`];
+    case 'SC_NO_CANCEL': return ['❌ No cancel', 'bad', `Shoot came, but no R1+R2 after it.`];
+    case 'XC_PERFECT': return ['✅ You were right — it was centred', 'ok', `Real: <b>${Math.round(r.atX * 100)}%</b> when you pressed ✕ (${Math.round(r.xAfter)} ms after letting go). Clean centre.`];
+    case 'XC_OK': return ['✅ Centre for the game', 'ok', `Real: <b>${Math.round(r.atX * 100)}%</b> — under the game's 35% line, so it counts. Not a clean centre (under 15%) yet.`];
+    case 'XC_NOT': return ['❌ You felt centre — it wasn\'t', 'bad', `Real: <b>${Math.round(r.atX * 100)}%</b> when you pressed ✕. The game only counts under ~35%, so it still read a direction <b>toward ${clockH(r.runDir)}</b> (where you just ran). This is exactly the "I thought it was in the middle" moment.`];
+    case 'XC_LATE': return ['❌ ✕ too late', 'bad', `✕ came <b>${Math.round(r.xAfter)} ms</b> after you let go (real: ${Math.round(r.atX * 100)}%). It has to be within <b>300 ms</b> — in a match your next input comes right away, so judge the centre that fast.`];
+    case 'XC_EARLY': return ['❌ ✕ while you were still pushing', 'bad', `You pressed ✕ before letting go (stick at ${Math.round(r.atX * 100)}%). Let go first, then ✕ the moment it feels centred.`];
+    case 'XC_NONE': return ['❌ No ✕', 'bad', `You let go but didn't press ✕ within 1.5 s.`];
+    case 'NX_PERFECT': return ['✅ Released before the next input', 'ok', `At the ${$('relVar').value === 'rs' ? 'flick' : 'Dash tap'} your left stick was at <b>${Math.round(r.atNext * 100)}%</b> — clean.`];
+    case 'NX_OK': return ['✅ Centred in time', 'ok', `It reached ${Math.round(r.low * 100)}%, and was at <b>${Math.round(r.atNext * 100)}%</b> at the ${$('relVar').value === 'rs' ? 'flick' : 'Dash tap'} — the game counts that as centre.` + (r.atNext >= RL.CLEAN ? ' <span class="warn">It was creeping back up — keep the thumb light until the next input.</span>' : '')];
+    case 'NX_HALF': return ['❌ Not centred before the next input', 'bad', `When you ${$('relVar').value === 'rs' ? 'flicked' : 'tapped Dash'}, the left stick was still at <b>${Math.round(r.atNext * 100)}%</b> and never got under 35% (lowest ${Math.round(r.low * 100)}%). This is the "I thought it was in the middle" moment: in a double touch it blocks the move. Let it fully spring back <b>first</b>.`];
+    case 'NX_UP': return ['❌ Pushed again before the next input', 'bad', `You did centre it (${Math.round(r.low * 100)}%), but it was back at <b>${Math.round(r.atNext * 100)}%</b> when you ${$('relVar').value === 'rs' ? 'flicked' : 'tapped'}. Keep it in the middle until the next input.`];
+    case 'NX_NONE': return ['❌ No next input', 'bad', `You let go, but no ${$('relVar').value === 'rs' ? 'right-stick flick' : 'Dash tap'} came within 2 s.`];
+    case 'TC_NO_CANCEL': return ['❌ No cancel', 'bad', `Shoot came, but no R1+R2 after it.`];
+    case 'ST_ONE_TAP': return ['❌ Only one tap', 'bad', `Only one Dash press came. A sharp touch is a <b>double tap</b>: tap, then tap again with the direction.`];
+  }
+  return ['?', '', ''];
+}
+
+function onResult(r) {
+  if (combo === 'rl' && r.atX !== undefined && r.runDir !== undefined && (r.code === 'XC_PERFECT' || r.code === 'XC_OK' || r.code === 'XC_NOT')) CALIB.push({ at: r.atX, dir: r.runDir });
+  if (SESSION) { if (SESSION.rest) return; if (sessResult(r)) return; }
+  stats.n++; if (r.ok) { stats.ok++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); if (/PERFECT$/.test(r.code)) stats.perfect++; }
+  else { stats.streak = 0; stats.codes[r.code] = (stats.codes[r.code] || 0) + 1; }
+  const [head, cls, why] = explain(r);
+  if (TOUCH.on) $('tres').innerHTML = `<span class="${cls}" style="font-weight:700;font-size:15px">${head}</span>`;
+  let nums = '';
+  if (combo === 'st') { if (r.gap !== undefined) nums = `tap → tap: ${Math.round(r.gap)} ms · left stick at 1st tap: ${Math.round(r.lsAt1 * 100)}% · at 2nd tap: ${Math.round(r.lsAt2 * 100)}%` + (r.off != null ? ` · direction: ${Math.round(Math.abs(r.off))}° ${r.off > 0 ? 'left' : r.off < 0 ? 'right' : ''} of the run` : ''); }
+  else if (combo === 'sc') nums = r.cancelAfter !== undefined ? `${r.sprint ? 'sprint' : 'jog'} · Shoot → cancel: ${Math.round(r.cancelAfter)} ms` + (r.cancelVsSend !== undefined && !isNaN(r.cancelVsSend) ? ` · ${r.cancelVsSend < 0 ? 'during the charge' : Math.round(r.cancelVsSend) + ' ms after the shot was sent'}` : '') + (r.turn !== undefined ? ` · stick ${Math.abs(r.turn) >= 165 ? 'turned back' : Math.round(Math.abs(r.turn)) + '° ' + (r.turn > 0 ? 'left' : 'right') + ' of the run'}` : '') : '';
+  else if (combo === 'rl') nums = r.low !== undefined && !isNaN(r.low) ? `lowest: ${Math.round(r.low * 100)}%` + (r.t35 != null ? ` · centre reached in ${Math.round(r.t35)} ms` : ' · never reached the centre') + (r.atNext !== undefined ? ` · at the next input: ${Math.round(r.atNext * 100)}%` : '') + (r.atX !== undefined ? ` · at ✕: ${Math.round(r.atX * 100)}% · ✕ ${Math.round(r.xAfter || 0)} ms after letting go` : '') : '';
+  else if ((combo === 'tc' || combo === 'ts') && r.cancelAfter !== undefined) nums = `double touch → Shoot: ${Math.round(r.shotAfter)} ms · Shoot → cancel: ${Math.round(r.cancelAfter)} ms` + (r.cancelVsSend !== undefined && !isNaN(r.cancelVsSend) ? ` · ${r.cancelVsSend < 0 ? 'during the charge' : Math.round(r.cancelVsSend) + ' ms after the shot was sent'}` : '') + ` · stick at cancel: ${Math.round(r.lsAtCancel * 100)}%`;
+  else if (r.gap !== undefined) nums = `flick → push: ${Math.round(r.gap)} ms · left stick lowest: ${Math.round(r.lsMin * 100)}% · right stick at push: ${Math.round(r.rsAtPush * 100)}%`;
+  else if (r.lsMin !== undefined) nums = `left stick lowest: ${Math.round(r.lsMin * 100)}%`;
+  if (timer) { timer.n++; if (r.ok) timer.ok++; else timer.codes[r.code] = (timer.codes[r.code] || 0) + 1; }
+  if (test) { test.done++; test.score += r.ok ? 1 : 0; }
+  let testLine = test ? `<div class="nums">Test: ${test.done} / 10 · ${test.score} right · ${test.done - test.score} wrong</div>` : '';
+  if (test && test.done >= 10) { testLine = `<div class="head ${test.score >= 8 ? 'ok' : 'warn'}">Test done: ${test.score} / 10</div>`; test = null; }
+  $('result').innerHTML = `<div class="head ${cls}">${head}</div><div class="why">${why}</div><div class="nums">${nums}</div>${testLine}`;
+  frozen = { until: r.t + 400, r, data: BUF.filter(s => s.t >= r.t - 1600 && s.t <= r.t + 400) };
+  beep(r.ok);
+  renderStats();
+  newTarget();   // the next clock shows at once, with the beep — never an old clock you could start running to
+}
+
+function renderStats() {
+  const rate = stats.n ? Math.round(stats.ok / stats.n * 100) : 0;
+  let rows = `<tr><td>Attempts</td><td>${stats.n}</td></tr><tr><td>✅ Right</td><td>${stats.ok} (${rate}%)</td></tr>
+    <tr><td>❌ Wrong</td><td>${stats.n - stats.ok}</td></tr><tr><td>Streak / best</td><td>${stats.streak} / ${stats.best}</td></tr>`;
+  const codes = Object.entries(stats.codes).sort((a, b) => b[1] - a[1]);
+  if (codes.length) rows += `<tr><td colspan="2"><b>Your mistakes</b></td></tr>` + codes.map(([c, n]) => `<tr><td>${NAMES[c]}</td><td>${n}</td></tr>`).join('');
+  $('stats').innerHTML = `<b>Session</b><table>${rows}</table>`;
+}
+
+let actx = null;
+function beep(ok) {
+  try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = ok ? 880 : 220; g.gain.value = 0.06; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + 0.12); } catch (e) {}
+}
+
+function drawStick(c, x, y, ring, color) {
+  const g = c.getContext('2d'), W = c.width, R = W / 2 - 8, cx = W / 2, cy = W / 2;
+  g.clearRect(0, 0, W, W);
+  g.strokeStyle = '#2a3642'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+  g.setLineDash([5, 4]); g.strokeStyle = color; g.globalAlpha = 0.6; g.beginPath(); g.arc(cx, cy, R * ring, 0, 7); g.stroke();
+  g.setLineDash([]); g.globalAlpha = 1;
+  g.fillStyle = color; g.beginPath(); g.arc(cx + x * R, cy + y * R, 9, 0, 7); g.fill();
+}
+
+function drawHidden(c) {
+  const g = c.getContext('2d'), W = c.width; g.clearRect(0, 0, W, W);
+  g.strokeStyle = '#2a3642'; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 8, 0, 7); g.stroke();
+  g.fillStyle = '#8fa1b3'; g.font = `bold ${Math.round(W / 3)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', W / 2, W / 2);
+}
+function drawBtn(c, on, label) { // Dash button: lit while pressed
+  const g = c.getContext('2d'), W = c.width, m = W / 2, R = W / 2 - 8;
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = on ? '#ff9a3c' : '#18212a'; g.strokeStyle = '#ff9a3c'; g.lineWidth = 3;
+  g.beginPath(); g.arc(m, m, R * 0.7, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = on ? '#000' : '#ff9a3c'; g.font = `bold ${Math.round(W / 5)}px system-ui, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, m, m);
+}
+function fitTimeline() { // keep the canvas pixels = its on-screen size (phones are narrow)
+  const c = $('tl'), w = Math.round(c.clientWidth), h = Math.round(c.clientHeight);
+  if (w > 0 && h > 0 && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
+}
+function drawTimeline() {
+  fitTimeline();
+  const c = $('tl'), g = c.getContext('2d'), W = c.width, H = c.height;
+  if (SESSION && SESSION.ph && SESSION.ph.fb === 'none') { g.clearRect(0, 0, W, H); g.fillStyle = '#8fa1b3'; g.font = '14px system-ui'; g.fillText('Hidden during the test.', 12, 24); return; }
+  g.font = '12px system-ui, Arial, sans-serif';
+  const now = performance.now();
+  const view = frozen ? frozen.data : BUF.filter(s => s.t >= now - 2000);
+  g.clearRect(0, 0, W, H);
+  if (!view.length) return;
+  const t1 = frozen ? frozen.r.t + 400 : now, t0 = t1 - 2000;
+  const X = t => (t - t0) / 2000 * W, Y = v => H - 10 - v * (H - 20);
+  if (combo === 'sc') {
+    if (frozen && frozen.r.D && frozen.r.D.tShot != null) {
+      const D = frozen.r.D, a = D.tShot, e = (D.deadline || a + 530);
+      g.fillStyle = 'rgba(60,207,122,0.10)'; g.fillRect(X(a), 0, X(e) - X(a), H);
+      g.strokeStyle = '#3ccf7a'; g.beginPath(); g.moveTo(X(a), 0); g.lineTo(X(a), H); g.stroke(); g.fillStyle = '#3ccf7a'; g.fillText('shoot', X(a) + 3, 12);
+      if (D.rel) { g.strokeStyle = '#ffd24a'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(D.rel), 0); g.lineTo(X(D.rel), H); g.stroke(); g.setLineDash([]); g.fillStyle = '#ffd24a'; g.fillText('shot sent', X(D.rel) + 3, 24); }
+      if (frozen.r.tCancel) { g.strokeStyle = '#ff6ad5'; g.beginPath(); g.moveTo(X(frozen.r.tCancel), 0); g.lineTo(X(frozen.r.tCancel), H); g.stroke(); g.fillStyle = '#ff6ad5'; g.fillText('cancel', X(frozen.r.tCancel) + 3, 36); }
+    }
+    [['lm', '#4aa3ff', 1], ['b', '#ff9a3c', 0.92]].forEach(([k, col, sc2]) => {
+      g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath();
+      view.forEach((s, i) => { const x = X(s.t), y = Y((s[k] || 0) * sc2); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
+    g.lineWidth = 1;
+    return;
+  }
+  if (combo === 'rl') {
+    if ($('relBlind').value === '1' && !frozen) { g.fillStyle = '#8fa1b3'; g.font = '14px system-ui'; g.fillText('Hidden while you do it — the rep shows here after.', 12, 24); return; }
+    if (frozen && frozen.r.R) {
+      g.strokeStyle = '#ffd24a'; g.beginPath(); g.moveTo(X(frozen.r.R.tRel), 0); g.lineTo(X(frozen.r.R.tRel), H); g.stroke(); g.fillStyle = '#ffd24a'; g.fillText('let go', X(frozen.r.R.tRel) + 3, 12);
+      if (frozen.r.tX) { g.strokeStyle = '#ff6ad5'; g.beginPath(); g.moveTo(X(frozen.r.tX), 0); g.lineTo(X(frozen.r.tX), H); g.stroke(); g.fillStyle = '#ff6ad5'; g.fillText('✕ ' + Math.round(frozen.r.atX * 100) + '%', X(frozen.r.tX) + 3, 24); g.fillStyle = 'rgba(255,210,74,0.10)'; g.fillRect(X(frozen.r.R.tRel), 0, X(frozen.r.R.tRel + RL.X_MAX) - X(frozen.r.R.tRel), H); }
+      if (frozen.r.tNext) { g.strokeStyle = '#ff9a3c'; g.beginPath(); g.moveTo(X(frozen.r.tNext), 0); g.lineTo(X(frozen.r.tNext), H); g.stroke(); g.fillStyle = '#ff9a3c'; g.fillText('next input', X(frozen.r.tNext) + 3, 24); }
+    }
+    [[RL.NEU, '#ff5a5a', 'game centre 35%'], [RL.CLEAN, '#3ccf7a', 'clean 15%']].forEach(([v, col, lab]) => {
+      g.strokeStyle = col; g.globalAlpha = 0.5; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(W, Y(v)); g.stroke();
+      g.setLineDash([]); g.globalAlpha = 0.9; g.fillStyle = col; g.fillText(lab, W - 110, Y(v) - 4); g.globalAlpha = 1; });
+    const v2 = $('relVar').value;
+    [['lm', '#4aa3ff', 1]].concat(v2 === 'rs' ? [['rm', '#ff9a3c', 1]] : v2 === 'dash' ? [['b', '#ff9a3c', 0.92]] : []).forEach(([k, col, sc]) => {
+      g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath();
+      view.forEach((s, i) => { const x = X(s.t), y = Y((s[k] || 0) * sc); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
+    g.lineWidth = 1;
+    return;
+  }
+  if (combo === 'st') {
+    if (frozen && frozen.r.A) {
+      const a = frozen.r.A.t1;
+      g.fillStyle = 'rgba(255,154,60,0.10)'; g.fillRect(X(a), 0, X(a + ST.GAP) - X(a), H);
+      g.fillStyle = '#ff9a3c'; g.fillText('tap 1', X(a) + 3, 12);
+      if (frozen.r.P) { g.strokeStyle = '#ff9a3c'; g.beginPath(); g.moveTo(X(frozen.r.P.t2), 0); g.lineTo(X(frozen.r.P.t2), H); g.stroke(); g.fillText('tap 2', X(frozen.r.P.t2) + 3, 24); }
+    }
+    g.strokeStyle = '#4aa3ff'; g.globalAlpha = 0.4; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(0, Y(ST.NEU)); g.lineTo(W, Y(ST.NEU)); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 0.8; g.fillStyle = '#4aa3ff'; g.fillText('35%', W - 40, Y(ST.NEU) - 4); g.globalAlpha = 1;
+    [['lm', '#4aa3ff', 1], ['b', '#ff9a3c', 0.92]].forEach(([k, col, sc]) => {
+      g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath();
+      view.forEach((s, i) => { const x = X(s.t), y = Y((s[k] || 0) * sc); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
+    g.lineWidth = 1;
+    return;
+  }
+  if (frozen && frozen.r.A) {
+    const a = frozen.r.A.t0;
+    g.fillStyle = 'rgba(255,154,60,0.10)'; g.fillRect(X(a), 0, X(a + DT.WIN) - X(a), H);
+    g.fillStyle = '#ff9a3c'; g.fillText('flick', X(a) + 3, 12);
+    if (frozen.r.P) { g.strokeStyle = '#4aa3ff'; g.beginPath(); g.moveTo(X(frozen.r.P.tp), 0); g.lineTo(X(frozen.r.P.tp), H); g.stroke(); g.fillStyle = '#4aa3ff'; g.fillText('push', X(frozen.r.P.tp) + 3, 24); }
+    if (frozen.r.A.rsDrop) { g.strokeStyle = '#ff5a5a'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(frozen.r.A.rsDrop), 0); g.lineTo(X(frozen.r.A.rsDrop), H); g.stroke(); g.setLineDash([]); g.fillStyle = '#ff5a5a'; g.fillText('right let go', X(frozen.r.A.rsDrop) + 3, 36); }
+  }
+  if ((combo === 'tc' || combo === 'ts') && frozen && frozen.r.D && frozen.r.D.tShot !== null) {
+    const D = frozen.r.D, a = D.tShot, e = (D.deadline || a + 530);
+    g.fillStyle = 'rgba(60,207,122,0.10)'; g.fillRect(X(a), 0, X(e) - X(a), H);
+    g.strokeStyle = '#3ccf7a'; g.beginPath(); g.moveTo(X(a), 0); g.lineTo(X(a), H); g.stroke(); g.fillStyle = '#3ccf7a'; g.fillText('shoot', X(a) + 3, 48);
+    if (frozen.r.tCancel) { g.strokeStyle = '#ff6ad5'; g.beginPath(); g.moveTo(X(frozen.r.tCancel), 0); g.lineTo(X(frozen.r.tCancel), H); g.stroke(); g.fillStyle = '#ff6ad5'; g.fillText('cancel', X(frozen.r.tCancel) + 3, 60); }
+  }
+  [[DT.NEU, '#4aa3ff', 'centre 35%'], [DT.RS_HARD, '#ff9a3c', 'hard 80%']].forEach(([v, col, lab]) => {
+    g.strokeStyle = col; g.globalAlpha = 0.4; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(W, Y(v)); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 0.8; g.fillStyle = col; g.fillText(lab, W - 70, Y(v) - 4); g.globalAlpha = 1; });
+  [['lm', '#4aa3ff'], ['rm', '#ff9a3c']].forEach(([k, col]) => {
+    g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath();
+    view.forEach((s, i) => { const x = X(s.t), y = Y(s[k]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
+  g.lineWidth = 1;
+}
+
+function loop() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.axes.length >= 4) : [];
+  const gp = TOUCH.on ? touchPad() : pads[0];
+  if (gp) {
+    $('pad').textContent = TOUCH.on ? 'Screen touch controls' : 'Controller: ' + gp.id.slice(0, 40);
+    // Phones sometimes report a controller without the standard layout: then the right stick may sit on other axes.
+    $('axes').style.display = (gp.mapping !== 'standard' && gp.axes.length >= 6) ? 'inline' : 'none';
+    if ($('prompt').textContent.startsWith('Waiting')) newTarget();
+    const ax = $('axes').style.display !== 'none' ? $('axSel').value : '23';
+    const s = { t: performance.now(), lx: gp.axes[0], ly: gp.axes[1], rx: gp.axes[+ax[0]] || 0, ry: gp.axes[+ax[1]] || 0 };
+    const btn = i => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
+    const di = +$('dashBtn').value; s.dash = btn(di); s.five = btn(di === 5 ? 7 : 5); s.shoot = btn(+$('shotBtn').value);
+    s.xb = btn(+$('xBtn').value);
+    const rsB = btn(8); if (rsB && !RESETB) resetStats(true); RESETB = rsB;   // Share / View / Select = reset the session numbers
+    LIVEB = { dash: s.dash, five: s.five, shoot: s.shoot };
+    BUF.push({ t: s.t, lm: mag(s.lx, s.ly), rm: mag(s.rx, s.ry), b: s.dash ? 1 : 0 });
+    while (BUF.length && BUF[0].t < s.t - BUFMS) BUF.shift();
+    const r = (SESSION && SESSION.rest) ? null : det.step(s);
+    if (r) onResult(r);
+    const blindNow = combo === 'rl' && $('relBlind').value === '1';
+    if (blindNow) { drawHidden($('lsC')); drawHidden($('lsB')); }
+    else { drawStick($('lsC'), s.lx, s.ly, combo === 'rl' ? RL.NEU : DT.NEU, '#4aa3ff'); drawStick($('lsB'), s.lx, s.ly, combo === 'rl' ? RL.NEU : DT.NEU, '#4aa3ff'); }
+    const dashName = $('dashBtn').value === '7' ? 'R2' : 'R1';
+    if (combo === 'st' || combo === 'sc') { drawBtn($('rsC'), s.dash, dashName); drawBtn($('rsB'), s.dash, dashName); }
+    else { drawStick($('rsC'), s.rx, s.ry, DT.RS_HARD, '#ff9a3c'); drawStick($('rsB'), s.rx, s.ry, DT.RS_HARD, '#ff9a3c'); }
+    renderSteps(mag(s.lx, s.ly), combo === 'st' ? s.dash : mag(s.rx, s.ry));
+    $('lsV').textContent = blindNow ? '?' : Math.round(mag(s.lx, s.ly) * 100) + '%';
+    $('rsV').textContent = (combo === 'st' || combo === 'sc') ? (s.dash ? 'pressed' : '') : Math.round(mag(s.rx, s.ry) * 100) + '%';
+    const busy = (combo === 'rl' || combo === 'sc') ? det.S.state !== 'idle' : (combo === 'tc' || combo === 'ts') ? (det.S.state !== 'dt' || det.S.inner.S.state !== 'idle' || det.S.inner.S.exc) : (det.S.state !== 'idle' || det.S.exc);
+    if (frozen && performance.now() > frozen.until + 300 && busy) frozen = null;
+    if (TOUCH.on) touchMirror();
+  }
+  drawTimeline();
+  requestAnimationFrame(loop);
+}
+
+
+// =====================================================================================================================
+// 🎓 Instructed session — a full practice cycle built on how motor skills are learned and kept:
+//   retention check (yesterday's level, cold) → slow correct order, one direction (blocked) → speed ladder (the time window
+//   tightens only when you're consistent) → all directions in a fixed cycle → random directions with short feedback →
+//   your top mistake fixed with one cue → final test with no help. Rests between blocks. Results saved per combo.
+// =====================================================================================================================
+let SESSION = null;
+// not an execution mistake (he didn't notice the new round began): never picked as the 'most common mistake' or the clinic focus
+const NOT_EXEC = new Set(['LS_AGAIN']);
+const HIST_KEY = 'comboTrainerHistory';
+const loadHist = () => { try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (e) { return []; } };
+const saveHist = h => { try { localStorage.setItem(HIST_KEY, JSON.stringify(h.slice(-200))); } catch (e) {} };
+const COMBO_NAME = { dt: 'Double touch', st: 'Sharp touch', tc: 'Double touch cancel', ts: 'Tess cancel', rl: 'Left stick release', sc: 'Shot cancel turn' };
+// directions: double touch / cancel = run 3,12,9,6 × ball to either side; sharp touch = run × 30/45° either side (+ straight in random)
+const T_DT = [[0, -1], [0, 1], [90, 1], [90, -1], [180, -1], [180, 1], [270, 1], [270, -1]].map(([facing, side]) => ({ facing, side }));
+const T_ST = [[0, -45], [0, 45], [90, -30], [90, 30], [180, -45], [180, 45], [270, -30], [270, 30]].map(([facing, off]) => ({ facing, off }));
+const T_TS = [[0, -1], [0, 1], [180, 1], [180, -1]].map(([facing, side]) => ({ facing, side }));
+const T_SC = [[0, 90], [0, -90], [90, -90], [90, 90], [180, 90], [180, -90], [270, -90], [270, 90], [0, 180], [90, 180], [180, 180], [270, 180]].map(([facing, turn]) => ({ facing, turn }));
+const T_ST_RAND = [0, 90, 180, 270].flatMap(f => [0, 30, -30, 45, -45].map(o => ({ facing: f, off: o })));
+const CUES = {
+  RS_RELEASED: 'Keep the orange dot on the rim until the blue dot has left the centre.',
+  LS_NOT_RELEASED: 'Let the blue dot snap fully into the centre before the flick.',
+  TOO_SLOW: 'Flick–push as one beat: "ta-tap".', NO_PUSH: 'After the flick, push the left stick straight away.',
+  WRONG_ORDER: 'Blue to the middle → orange out → blue out.', LS_AGAIN: 'Step 2 is the RIGHT stick.', RS_SOFT: 'Orange dot all the way to the rim.',
+  NOT_SIDEWAYS: 'Orange arrow = where the ball goes. Match it.', WRONG_SIDE: 'Orange arrow = where the ball goes. Match it.',
+  ST_LS_HELD: 'Blue dot to the centre first.', ST_DIR_EARLY: 'Tap → then push + tap.', ST_TAPS_SLOW: 'One quick "ta-tap".',
+  ST_NO_DIR: 'Blue dot out on the arrow, then the 2nd tap.', ST_DIR_LATE: 'Blue dot out first, then the 2nd tap.',
+  ST_WRONG_DIR: 'Put the blue dot on the orange arrow.', ST_HELD: 'Tap = press and let go at once.', ST_ONE_TAP: 'Two taps, not one.',
+  TC_NO_SHOT: 'Right after the double touch: Shoot.', TC_CANCEL_NO_SHOT: 'Shoot first, then R1+R2.', BTN_EARLY: 'Double touch first, then Shoot.', LONE_CANCEL: 'R1 and R2 together.', SHOOT_AGAIN: 'After Shoot: R1+R2.',
+  TC_SAME_TIME: 'Two beats: Shoot … R1+R2.', TC_LATE: 'Keep holding Shoot and cancel while holding.',
+  TC_STUCK: 'Let go of R1 as you press Shoot.', TC_NO_CANCEL: 'After Shoot: R1+R2.', TS_LS_DIR: 'Both dots to the same side as the orange arrow.',
+  RL_HALF: 'Let go — the spring brings it back, not your thumb.', RL_DIR: 'Push where the arrow points.', NX_HALF: 'Let it spring back first, then the next input.', NX_UP: 'Keep the thumb light until the next input.', NX_NONE: 'After letting go: the next input.',
+  SC_NO_RUN: 'Run first, then Shoot.', SC_RUN_DIR: 'Run where the blue arrow points.', SC_SAME_TIME: 'Two beats: Shoot … R1+R2.', SC_LATE: 'Hold Shoot and cancel while holding.',
+  SC_STUCK: 'Let go of R1 as you press Shoot.', SC_TURNSHOT: 'Stick straight until R1+R2 — turn it WITH the cancel.', SC_NEUTRAL: 'Stick on the orange arrow at the cancel.', SC_WRONG_DIR: 'Stick on the orange arrow at the cancel.', SC_NO_CANCEL: 'After Shoot: R1+R2.',
+  XC_NOT: 'Your "centre" is still out — let it go further / let it spring.', XC_LATE: 'Let go and ✕ almost together.', XC_EARLY: 'Let go first, then ✕.', XC_NONE: 'Let go, then ✕ fast.'
+};
+function buildPhases(c) {
+  const hist = loadHist().filter(h => h.combo === c);
+  const P = [];
+  if (c === 'rl') {
+    if (hist.length) P.push({ id: 'ret', title: 'Retention check — ✕ by feel', fb: 'none', steps: false, rv: 'x', blind: true, tgt: 'random', need: 5,
+      why: 'Cold, stick hidden, no hints — only Right/Wrong: is your felt centre still right from last time?' });
+    P.push({ id: 'see1', title: 'See it — ✕ when centred, stick shown', fb: 'full', steps: true, rv: 'x', blind: false, tgt: 'random', need: 8,
+      why: 'Watch the number while you bring the stick back and press ✕: learn what real centre (under 35%, clean under 15%) feels like.' });
+    P.push({ id: 'feel1', title: 'Feel it — ✕ when centred, stick hidden', fb: 'full', steps: true, rv: 'x', blind: true, tgt: 'random', need: 15,
+      why: 'No live stick: press ✕ when YOU think it is centred, then see the truth. This retrains the feeling itself.' });
+    P.push({ id: 'rest', title: 'Rest', secs: 15, why: 'Shake out your thumbs.' });
+    P.push({ id: 'feel2', title: 'Real move — let go, then flick (hidden)', fb: 'faded', steps: false, rv: 'rs', blind: true, tgt: 'random', need: 10,
+      why: 'Same feel, now with the right-stick flick as the next input — the double-touch moment. Short feedback only.' });
+    P.push({ id: 'rest', title: 'Rest', secs: 15, why: 'Last rest before the test.' });
+    P.push({ id: 'test', title: 'Final test — 10 × ✕ by feel, no help', fb: 'none', steps: false, rv: 'x', blind: true, tgt: 'random', need: 10,
+      why: 'Stick hidden, no hints — only Right/Wrong: how often is your felt centre really centre today?' });
+    return P;
+  }
+  if (hist.length) P.push({ id: 'ret', title: 'Retention check', fb: 'none', steps: false, learn: false, scale: 1, tgt: 'random', need: 5,
+    why: 'Cold, no warm-up, no help — you still see Right/Wrong each rep. It shows what stayed from last time.' });
+  P.push({ id: 'learn', title: 'Learn the order — slow, one direction', fb: 'full', steps: true, learn: true, scale: 1, tgt: 'fixed', streak: 5, cap: 20,
+    why: 'Slow, correct reps first. One direction only, so all your attention goes to the order. Goal: 5 right in a row.' });
+  P.push({ id: 'ladder', title: 'Speed up step by step', fb: 'full', steps: true, learn: false, ladder: [2, 1.5, 1.25, 1], tgt: 'blocked', cap: 45,
+    why: 'The time limit only tightens when you get 4 of the last 5 right, and loosens after 3 misses in a row — speed never breaks the order. Same direction 3 times, then a new one.' });
+  P.push({ id: 'rest', title: 'Rest', secs: 20, why: 'Shake out your thumbs. Short rests keep the reps clean.' });
+  P.push({ id: 'serial', title: 'All directions, fixed order — game speed', fb: 'full', steps: false, learn: false, scale: 1, tgt: 'serial', need: 12,
+    why: 'Every direction, in a cycle you can predict. The steps list is hidden: you recall the order yourself.' });
+  P.push({ id: 'random', title: 'Random directions — game speed', fb: 'faded', steps: false, learn: false, scale: 1, tgt: 'random', need: 15,
+    why: 'Random order is harder now but makes the skill stick and carry into matches. Short feedback: Right/Wrong plus one tip.' });
+  P.push({ id: 'clinic', title: 'Fix your top mistake', fb: 'full', steps: true, learn: true, scale: 1, tgt: 'random', need: 10, cond: true,
+    why: 'Your most frequent mistake gets 5 slow reps, then 5 at game speed, with one thing to focus on.' });
+  P.push({ id: 'rest', title: 'Rest', secs: 20, why: 'Last rest before the test.' });
+  P.push({ id: 'test', title: 'Final test — 10 reps, no help', fb: 'none', steps: false, learn: false, scale: 1, tgt: 'random', need: 10,
+    why: 'Random directions, no hints — only Right/Wrong: your real level today. Next time the retention check compares with this.' });
+  return P;
+}
+function startSession() {
+  SESSION = { combo, phases: buildPhases(combo), pi: -1, ph: null, rest: false, codes: {}, scores: {}, t0: Date.now(), lastT: null };
+  $('instr').textContent = '⏹ End session';
+  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind'].forEach(id => $(id).disabled = true);
+  Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
+  nextPhase();
+}
+function endSession(msg) {
+  if (SESSION && SESSION.restTimer) clearInterval(SESSION.restTimer);
+  SESSION = null; winScale = 1; learn = $('learn').value === '1';
+  $('instr').textContent = '🎓 Instructed session';
+  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind'].forEach(id => $(id).disabled = false);
+  $('sess').style.display = msg ? 'block' : 'none'; if (msg) $('sess').innerHTML = msg;
+  newTarget();
+}
+function nextPhase() {
+  const S = SESSION; S.pi++;
+  if (S.pi >= S.phases.length) return finishSession();
+  const ph = S.phases[S.pi];
+  if (ph.cond) {   // only if one mistake stands out in the game-speed blocks
+    const top = Object.entries(S.codes).filter(([c]) => !NOT_EXEC.has(c)).sort((a, b) => b[1] - a[1])[0];
+    if (!top || top[1] < 3) return nextPhase();
+    ph.code = top[0]; ph.why = `Your top mistake: <b>${NAMES[top[0]]}</b> (${top[1]}×). Focus: <b>${CUES[top[0]] || 'slow and clean'}</b> — 5 slow reps, then 5 at game speed.`;
+  }
+  S.ph = ph; S.n = 0; S.ok = 0; S.streak = 0; S.fails = 0; S.res = []; S.stage = 0; S.stageRes = []; S.tgtI = 0; frozen = null;
+  if (ph.id === 'rest') {
+    S.rest = true; let left = ph.secs; renderSess(left);
+    S.restTimer = setInterval(() => { left--; if (!SESSION) return; renderSess(left); if (left <= 0) { clearInterval(S.restTimer); S.rest = false; nextPhase(); } }, 1000);
+    return;
+  }
+  S.rest = false; applyPhase(); newTarget(); renderSess();
+  $('result').innerHTML = `<div class="head">${ph.title}</div><div class="why">${ph.why}</div>`;
+}
+function applyPhase() {
+  const S = SESSION, ph = S.ph;
+  if (ph.rv) { $('relVar').value = ph.rv; $('relBlind').value = ph.blind ? '1' : '0'; $('dashBtn').style.display = ph.rv === 'dash' ? '' : 'none'; $('xBtn').style.display = ph.rv === 'x' ? '' : 'none'; }
+  learn = ph.id === 'clinic' ? S.n < 5 : ph.learn;
+  winScale = ph.ladder ? ph.ladder[S.stage] : (ph.scale || 1);
+}
+function sessTarget() {
+  const S = SESSION; if (!S || !S.ph || S.rest) return null;
+  const list = combo === 'st' ? T_ST : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : T_DT, ph = S.ph;
+  if (ph.tgt === 'fixed') return list[0];
+  if (ph.tgt === 'blocked') return list[Math.floor(S.n / 3) % list.length];
+  if (ph.tgt === 'serial') return list[S.n % list.length];
+  const pool = combo === 'st' ? T_ST_RAND : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : T_DT;      // random, never the same twice in a row
+  let t; do { t = pool[Math.floor(Math.random() * pool.length)]; } while (S.lastT && pool.length > 1 && t.facing === S.lastT.facing && t.side === S.lastT.side && t.off === S.lastT.off && t.turn === S.lastT.turn);
+  return (S.lastT = t);
+}
+function sessResult(r) {   // returns true if the session handled the display
+  const S = SESSION, ph = S.ph; if (!ph) return false;
+  if (timer) { timer.n++; if (r.ok) timer.ok++; else timer.codes[r.code] = (timer.codes[r.code] || 0) + 1; }
+  // practice reps at real game speed (no slow help) count toward the Final score
+  const atGame = ['serial', 'random', 'feel1', 'feel2'].includes(ph.id) || (ph.ladder && ph.ladder[S.stage] === 1);
+  if (atGame && !NOT_EXEC.has(r.code)) { S.prac = S.prac || { n: 0, ok: 0 }; S.prac.n++; if (r.ok) S.prac.ok++; }
+  S.n++; S.res.push(r.ok); if (r.ok) { S.ok++; S.streak++; S.fails = 0; } else { S.streak = 0; S.fails++; }
+  if (!r.ok && ['serial', 'random', 'ladder'].includes(ph.id)) S.codes[r.code] = (S.codes[r.code] || 0) + 1;
+  if (!r.ok && ph.id === 'test') S.testCodes = Object.assign(S.testCodes || {}, { [r.code]: ((S.testCodes || {})[r.code] || 0) + 1 });
+  stats.n++; if (r.ok) { stats.ok++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); if (/PERFECT$/.test(r.code)) stats.perfect++; }
+  else { stats.streak = 0; stats.codes[r.code] = (stats.codes[r.code] || 0) + 1; }
+  renderStats();
+  let done = false, note = '';
+  if (ph.ladder) {
+    S.stageRes.push(r.ok); const last5 = S.stageRes.slice(-5), okN = last5.filter(Boolean).length;
+    if (okN >= 4) {
+      if (S.stage === ph.ladder.length - 1) done = true;
+      else { S.stage++; S.stageRes = []; note = `⬆ Faster: window now ${stageMs(ph.ladder[S.stage])}.`; }
+    } else if (S.fails >= 3 && S.stage > 0) { S.stage--; S.stageRes = []; S.fails = 0; note = `⬇ A bit slower again: ${stageMs(ph.ladder[S.stage])}. Clean first.`; }
+    if (S.n >= ph.cap) done = true;
+  } else if (ph.streak) { done = S.streak >= ph.streak || S.n >= ph.cap; }
+  else done = S.n >= ph.need;
+  if (ph.id === 'ret' || ph.id === 'test') S.scores[ph.id] = S.ok;
+  // feedback: Right/Wrong is ALWAYS shown. full = + the why; faded/none = + a short cue only
+  {
+    const [head, cls, why] = explain(r);
+    const body = ph.fb === 'full' ? `<div class="why">${why}</div>` : (r.ok ? '' : `<div class="how">${CUES[r.code] || ''}</div>`);
+    const rep = ph.fb === 'none' ? `<div class="why">Rep ${S.n} of ${ph.need}</div>` : '';
+    $('result').innerHTML = `<div class="head ${cls}">${head}</div>${body}${rep}${note ? `<div class="warn" style="margin-top:6px">${note}</div>` : ''}`;
+    if (TOUCH.on) $('tres').innerHTML = `<span class="${cls}" style="font-weight:700;font-size:15px">${head}</span>`;
+    frozen = ph.fb === 'full' ? { until: r.t + 400, r, data: BUF.filter(s => s.t >= r.t - 1600 && s.t <= r.t + 400) } : null;
+    beep(r.ok);
+  }
+  if (ph.id === 'clinic') applyPhase();
+  if (ph.ladder) applyPhase();
+  if (done) { target = null; drawPic(null); $('prompt').innerHTML = '⏸ Next block…<small>Wait — the next step is coming.</small>'; setTimeout(() => SESSION && nextPhase(), 1200); }
+  else newTarget();   // next clock at once, with the beep
+  renderSess();
+  return true;
+}
+function stageMs(sc) {
+  const base = combo === 'st' ? ST.GAP : (combo === 'tc' || combo === 'ts' || combo === 'sc') ? TC.CANCEL_AFTER_SEND : DT.WIN;
+  return `${Math.round(base * sc)} ms${sc === 1 ? ' (game speed)' : ` (${sc}× the game's ${base} ms)`}`;
+}
+function beepTone(f) { try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = 0.04; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.06); } catch (e) {} }
+function renderSess(restLeft) {
+  const S = SESSION; if (!S) return; const ph = S.ph;
+  const real = S.phases.filter(p => p.id !== 'rest'), idx = real.indexOf(ph) + 1;
+  let prog = '';
+  if (S.rest) prog = `<div style="font-size:30px;font-weight:700;margin:6px 0">${restLeft}s</div>`;
+  else if (ph.ladder) { const okN = S.stageRes.slice(-5).filter(Boolean).length;
+    prog = `Speed step ${S.stage + 1} of ${ph.ladder.length} · window <b>${stageMs(ph.ladder[S.stage])}</b> · last 5: <b>${okN}</b> right (need 4)`; }
+  else if (ph.streak) prog = `Right in a row: <b>${S.streak}</b> / ${ph.streak}`;
+  else if (ph.id === 'clinic') prog = `Rep ${S.n} / ${ph.need} · ${S.n < 5 ? 'slow' : 'game speed'}`;
+  else prog = `Rep <b>${S.n}</b> / ${ph.need}` + ` · right: ${S.ok}`;
+  const bar = real.map(p => `<span style="display:inline-block;width:${100 / real.length - 1}%;height:6px;margin-right:1%;border-radius:3px;background:${real.indexOf(p) + 1 < idx ? 'var(--ok)' : p === ph ? 'var(--warn)' : 'var(--line)'}"></span>`).join('');
+  $('sess').style.display = 'block';
+  $('sess').innerHTML = `<div class="row" style="justify-content:space-between"><b>🎓 ${COMBO_NAME[S.combo]} — ${S.rest ? ph.title : `phase ${idx} of ${real.length}: ${ph.title}`}</b></div>
+    <div style="margin:6px 0">${bar}</div><div class="how">${ph.why}</div><div style="margin-top:6px">${prog}</div>`;
+}
+function finishSession() {
+  const S = SESSION, h = loadHist(), prev = h.filter(x => x.combo === S.combo).slice(-1)[0];
+  const rec = { combo: S.combo, date: new Date().toISOString(), ret: S.scores.ret ?? null, fin: S.scores.test ?? 0, mins: Math.round((Date.now() - S.t0) / 60000) };
+  // Final score /100: final test 50%, practice at game speed 30%, retention check 20% (missing parts: their share goes to the rest)
+  const prac = S.prac && S.prac.n ? S.prac : null;
+  const parts = [[rec.fin / 10, 50], prac ? [prac.ok / prac.n, 30] : null, rec.ret !== null ? [rec.ret / 5, 20] : null].filter(Boolean);
+  const wSum = parts.reduce((a, p) => a + p[1], 0);
+  rec.score = Math.round(parts.reduce((a, p) => a + p[0] * p[1], 0) / wSum * 100);
+  rec.prac = prac ? Math.round(prac.ok / prac.n * 100) : null;
+  const wPc = w => Math.round(w / wSum * 100) + '%';
+  const topT = Object.entries(S.testCodes || {}).filter(([c]) => !NOT_EXEC.has(c)).sort((a, b) => b[1] - a[1])[0]; rec.top = topT ? topT[0] : null;
+  h.push(rec); saveHist(h);
+  const last = h.filter(x => x.combo === S.combo).slice(-6);
+  let plan;
+  if (rec.score >= 85) plan = 'Very good. Next session starts with the retention check — if that is also 4–5 of 5, this combo is ready: start the next one, and later mix them.';
+  else if (rec.score >= 65) plan = 'Good. Do this session again tomorrow — the retention check will show if it stuck.';
+  else plan = 'Not yet automatic. Repeat tomorrow; stay longer in the slow steps — clean reps first, speed comes from them.';
+  const rows = last.map(x => `<tr><td>${x.date.slice(0, 10)}</td><td><b>${x.score === undefined ? '—' : x.score}</b></td><td>${x.ret === null ? '—' : x.ret + ' / 5'}</td><td>${x.prac === undefined || x.prac === null ? '—' : x.prac + '%'}</td><td>${x.fin} / 10</td></tr>`).join('');
+  endSession(`<b>🎓 Session done — ${COMBO_NAME[S.combo]} (${rec.mins} min)</b>
+    <div style="font-size:22px;font-weight:700;margin:6px 0">Final score: ${rec.score} / 100</div>
+    <div class="how">Final test <b>${rec.fin} / 10</b> (${wPc(50)})${prac ? ` · practice at game speed <b>${prac.ok} / ${prac.n}</b> = ${rec.prac}% (${wPc(30)})` : ''}${rec.ret !== null ? ` · retention check <b>${rec.ret} / 5</b> (${wPc(20)})` : ''}</div>
+    ${rec.top ? `<div class="why">Most common mistake in the test: <b>${NAMES[rec.top]}</b> — ${CUES[rec.top] || ''}</div>` : ''}
+    <div class="why" style="margin-top:6px">${plan}</div>
+    <div class="how" style="margin-top:6px">Best rhythm: 1–2 sessions a day per combo, with a night's sleep in between — the brain locks skills in during sleep. Stop when your thumbs are tired: tired reps teach mistakes.</div>
+    <table style="width:100%;margin-top:8px;font-size:13px"><tr><td><b>Date</b></td><td><b>Score</b></td><td><b>Retention</b></td><td><b>Practice</b></td><td><b>Test</b></td></tr>${rows}</table>`);
+  [0, 250, 500].forEach(d => setTimeout(() => beep(true), d));
+}
+$('instr').onclick = () => { if (SESSION) endSession(); else startSession(); };
+
+// ---- Practice timer: pick minutes, start; counts down; at 0 shows the summary for that block ----
+let timer = null;
+function fmt(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function tickTimer() {
+  if (!timer) return;
+  const left = timer.end - Date.now();
+  $('timer').textContent = '⏱ ' + fmt(left);
+  $('timer').className = left <= 10000 ? 'low' : '';
+  if (left <= 0) finishTimer();
+}
+function finishTimer() {
+  const t = timer; timer = null;
+  $('timer').textContent = ''; $('timerBtn').textContent = '⏱ Start timer';
+  const rate = t.n ? Math.round(t.ok / t.n * 100) : 0;
+  const top = Object.entries(t.codes).filter(([c]) => !NOT_EXEC.has(c)).sort((a, b) => b[1] - a[1])[0];
+  $('result').innerHTML = `<div class="head ok">⏱ Time's up — ${t.min} min done</div>` +
+    `<div class="why"><b>${t.n}</b> attempts · <b>${t.ok}</b> right (<b>${rate}%</b>) · <b>${t.n - t.ok}</b> wrong</div>` +
+    `<div class="why">${top ? `Most common mistake: <b>${NAMES[top[0]]}</b> (${top[1]}×)` : 'No mistakes.'}</div>`;
+  frozen = null;
+  [0, 250, 500].forEach(d => setTimeout(() => beep(true), d));
+}
+setInterval(tickTimer, 250);
+$('timerBtn').onclick = () => {
+  if (timer) { finishTimer(); return; }
+  const min = +$('tmin').value;
+  timer = { min, end: Date.now() + min * 60000, n: 0, ok: 0, codes: {} };
+  $('timerBtn').textContent = '⏹ Stop timer';
+  try { actx = actx || new AudioContext(); actx.resume(); } catch (e) {}
+  keepAwake();
+  tickTimer();
+};
+
+function setCombo(c) {
+  combo = c; det = c === 'st' ? detST : c === 'tc' ? detTC : c === 'ts' ? detTS : c === 'rl' ? detRL : c === 'sc' ? detSC : detDT;
+  const st = c === 'st';
+  $('stOpts').style.display = c === 'dt' ? 'none' : 'inline-flex';
+  $('stRel').style.display = st ? '' : 'none';
+  $('shotBtn').style.display = (c === 'tc' || c === 'ts' || c === 'sc') ? '' : 'none';
+  $('relVar').style.display = $('relBlind').style.display = c === 'rl' ? '' : 'none';
+  $('xBtn').style.display = c === 'rl' && $('relVar').value === 'x' ? '' : 'none';
+  $('dashBtn').style.display = c === 'rl' ? ($('relVar').value === 'dash' ? '' : 'none') : '';
+  $('matchOpt').textContent = st ? 'Match timing (0.2 s)' : 'Match timing (0.3 s)';
+  $('rsL').textContent = (st || c === 'sc') ? 'Dash' : 'Right stick'; $('rsBL').textContent = (st || c === 'sc') ? 'Dash' : 'Right';
+  $('ringNote').textContent = st ? 'Blue dashed ring = ~35%: under it = centre; past it = the game sees a direction. Orange = your Dash button.'
+                                 : 'Blue dashed ring = the game\'s "centre" line (~35%). Orange ring = right-stick "hard" line (~80%).';
+  $('tlLegend').innerHTML = st ? '<span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> Dash &nbsp; shaded = the 0.2 s window'
+                               : '<span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> right stick &nbsp; shaded = the 0.3 s window';
+  $('rulesCard').innerHTML = RULES[c];
+  if (c === 'sc') $('tlLegend').innerHTML = '<span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> R1 &nbsp; <span style="color:#3ccf7a">■</span> shoot + cancel window &nbsp; <span style="color:#ff6ad5">■</span> cancel';
+  if (c === 'tc' || c === 'ts') $('tlLegend').innerHTML = '<span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> right stick &nbsp; <span style="color:#3ccf7a">■</span> shoot + cancel window &nbsp; <span style="color:#ff6ad5">■</span> cancel';
+  $('result').innerHTML = `<div class="head">${c === 'rl' ? 'Run, then let the left stick go' : 'Do a ' + (st ? 'sharp touch' : c === 'tc' ? 'double touch cancel' : c === 'ts' ? 'Tess cancel' : c === 'sc' ? 'shot cancel turn' : 'double touch')}</div><div class="why">The result and the exact mistake show here.</div>`;
+  document.title = 'Combo Trainer — ' + (st ? 'Sharp Touch' : c === 'tc' ? 'Double Touch Cancel' : c === 'ts' ? 'Tess Cancel' : c === 'rl' ? 'Left Stick Release' : c === 'sc' ? 'Shot Cancel Turn' : 'Double Touch');
+  Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
+  frozen = null; test = null;
+  newTarget();
+}
+$('combo').onchange = e => setCombo(e.target.value);
+$('stRel').onchange = () => newTarget();
+$('relVar').onchange = () => { $('dashBtn').style.display = $('relVar').value === 'dash' ? '' : 'none'; $('xBtn').style.display = $('relVar').value === 'x' ? '' : 'none'; frozen = null; CALIB = []; newTarget(); };
+$('relBlind').onchange = () => { frozen = null; newTarget(); };
+$('mode').onchange = e => { mode = e.target.value; newTarget(); };
+$('learn').onchange = e => { learn = e.target.value === '1'; newTarget(); };
+$('test').onclick = () => { test = { done: 0, score: 0 }; $('result').innerHTML = '<div class="head">Test started: 10 reps</div>'; };
+let RESETB = false;
+function resetStats(fromPad) {
+  Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
+  if (fromPad) { const b = $('reset'), h = b.innerHTML; b.innerHTML = '✅ Stats reset'; b.style.borderColor = 'var(--ok)';
+    setTimeout(() => { b.innerHTML = h; b.style.borderColor = ''; }, 1200); }
+}
+$('reset').onclick = () => resetStats(false);
+window.addEventListener('gamepadconnected', () => newTarget());
+
+// ---- Phone helpers: keep the screen on (no touching while you hold the pad), unlock sound ----
+let wake = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wake) keepAwake(); });
+// ---- Screen-touch controls: on-screen sticks + buttons feed the same checks as a real controller ----
+// Fixed stick base: the thumb's offset from the base centre / its radius = stick travel (100% at the rim). Lift = back to centre.
+const TOUCH = { on: false, L: { x: 0, y: 0 }, R: { x: 0, y: 0 }, b: { r1: false, r2: false, shoot: false, x: false } };
+function touchPad() {
+  const buttons = []; for (let i = 0; i < 17; i++) buttons.push({ pressed: false, value: 0 });
+  const set = (i, on) => { if (on) buttons[i] = { pressed: true, value: 1 }; };
+  set(5, TOUCH.b.r1); set(7, TOUCH.b.r2); set(+$('shotBtn').value, TOUCH.b.shoot); set(+$('xBtn').value, TOUCH.b.x);
+  return { id: 'Screen touch', mapping: 'standard', axes: [TOUCH.L.x, TOUCH.L.y, TOUCH.R.x, TOUCH.R.y], buttons };
+}
+function touchStick(zone, st, knob) {
+  let id = null;
+  const upd = e => {
+    const base = zone.querySelector('.tbase').getBoundingClientRect(), R = base.width / 2;
+    let x = (e.clientX - (base.left + R)) / R, y = (e.clientY - (base.top + R)) / R; const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    st.x = x; st.y = y; knob.style.transform = `translate(${x * R}px, ${y * R}px)`;
+  };
+  const end = e => { if (e.pointerId !== id) return; id = null; st.x = st.y = 0; knob.style.transform = ''; };
+  zone.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; try { zone.setPointerCapture(id); } catch (_) {} upd(e); e.preventDefault(); });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === id) { upd(e); e.preventDefault(); } });
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
+}
+touchStick($('tzL'), TOUCH.L, $('tkL')); touchStick($('tzR'), TOUCH.R, $('tkR'));
+document.querySelectorAll('#tbtns .tb').forEach(el => {
+  const k = el.dataset.b, ids = new Set();
+  const sync = () => { TOUCH.b[k] = ids.size > 0; el.classList.toggle('on', TOUCH.b[k]); };
+  el.addEventListener('pointerdown', e => { ids.add(e.pointerId); try { el.releasePointerCapture(e.pointerId); } catch (_) {} sync(); e.preventDefault(); });
+  const off = e => { ids.delete(e.pointerId); sync(); };
+  el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
+  el.addEventListener('pointerenter', e => { if (e.buttons || e.pointerType === 'touch') { ids.add(e.pointerId); sync(); } });   // slide a thumb onto R2 while on R1
+});
+$('tbar').addEventListener('contextmenu', e => e.preventDefault());
+function setTouch(on) {
+  TOUCH.on = on; document.body.classList.toggle('touchon', on);
+  $('touchBtn').textContent = '👆 Screen touch: ' + (on ? 'on' : 'off');
+  // the game's lines on the touch sticks: left centre ~35%, right "hard" ~80%
+  const ring = (el, f) => { el.style.left = el.style.top = (50 - 42 * f) + '%'; el.style.width = el.style.height = (84 * f) + '%'; };
+  ring($('tringL'), DT.NEU); ring($('tringR'), DT.RS_HARD);
+  if (on && $('prompt').textContent.startsWith('Waiting')) newTarget();
+}
+let tPromptLast = '';
+function touchMirror() {
+  const h = $('prompt').innerHTML.replace(/<small>[\s\S]*$/, '');
+  if (h !== tPromptLast) { tPromptLast = h; $('tprompt').innerHTML = h; }
+  const n = $('dashBtn').value === '7' ? 'R2' : 'R1';   // which on-screen button is Dash
+  $('tzR').style.opacity = (combo === 'st' || combo === 'sc') ? 0.35 : 1;
+  document.querySelector('#tbtns [data-b="r1"]').title = n === 'R1' ? 'Dash' : '';
+}
+$('touchBtn').onclick = () => setTouch(!TOUCH.on);
+$('startTouch').onclick = () => { $('startBtn').onclick(); setTouch(true); };
+const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (touch) $('start').style.display = 'flex';
+$('startBtn').onclick = () => {
+  $('start').style.display = 'none';
+  try { actx = actx || new AudioContext(); actx.resume(); } catch (e) {}
+  keepAwake();
+  try { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen).call(d).catch(() => {}); } catch (e) {}
+};
+if (!navigator.getGamepads) {
+  $('warn').style.display = 'block';
+  $('warn').textContent = 'This browser does not let pages read a controller here. ' +
+    (window.isSecureContext === false ? 'The page must be opened as a file or over https (not http://).' : 'Use Chrome (Android) or Safari (iPhone).');
+}
+renderStats();
+loop();
+</script>
+</body>
+</html>
