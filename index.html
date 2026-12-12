@@ -217,7 +217,8 @@ const DT = {
   END: 750,         // ms after the flick we keep watching (to measure slow pushes)
   LEARN_END: 8000,  // Learn mode: no time limit worth worrying about, only the order counts
   SIDE_MIN: 30, SIDE_MAX: 150,
-  PERFECT_LS: 0.20, PERFECT_RS: 0.90
+  PERFECT_LS: 0.20, PERFECT_RS: 0.90,
+  RUN_TOL: 30       // degrees: the run must be within one clock hour of the asked direction (drill rule, not a game rule)
 };
 function mag(x, y) { return Math.min(1, Math.hypot(x, y)); }
 function ang(x, y) { let a = Math.atan2(-y, x) * 180 / Math.PI; return (a + 360) % 360; } // 0 = 3 o'clock, 90 = 12
@@ -242,6 +243,7 @@ function makeDetector(opts) {
     // running direction + how far the left stick came back since the run
     if (lm >= 0.6) { S.runDir = la; S.runT = s.t; S.lsMinSinceRun = lm; }
     else S.lsMinSinceRun = Math.min(S.lsMinSinceRun, lm);
+    if (p.lm >= DT.NEU && lm < DT.NEU) S.relRunDir = S.runDir;   // the run as it was at the let-go
     const lsEdge = p.lm < DT.NEU && lm >= DT.NEU;
     if (lsEdge && S.state === 'idle') S.lsLastPushT = s.t;
 
@@ -251,7 +253,11 @@ function makeDetector(opts) {
     if (S.state === 'idle') {
       // order check: after the run and the let-go, pushing the LEFT stick again (instead of the right-stick flick) is a mixed-up input
       if (S.ph === 'pre') { if (lm < DT.NEU) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 300) { S.ph = 'ready'; S.phT = null; } } else S.phT = null; }
-      else if (S.ph === 'ready') { if (lm >= 0.6) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 150) { S.ph = 'ran'; S.phT = null; } } else S.phT = null; }
+      else if (S.ph === 'ready') { if (lm >= 0.6) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 150) { S.ph = 'ran'; S.phT = null;
+        // step 1 wrong: ran the other way than asked → the rep ends at once
+        const tg = opts.getTarget ? opts.getTarget() : null;
+        if (tg && tg.facing != null && Math.abs(sdiff(la, tg.facing)) > DT.RUN_TOL) { const r = result({ ok: false, code: 'RUN_DIR', runDir: la, want: tg.facing }, s.t); S.block = true; return r; }
+      } } else S.phT = null; }
       else if (S.ph === 'ran') { if (lm < DT.NEU) { S.ph = 'rel'; S.relT = s.t; } }
       else if (S.ph === 'rel') {
         if (rm >= 0.5) S.ph = 'ready';                                  // the flick is coming: the normal path takes over
@@ -271,6 +277,11 @@ function makeDetector(opts) {
       if (p.rm < DT.RS_HARD && rm >= DT.RS_HARD) {
         const facingRun = (isLearn() || s.t - S.runT < 1500) ? S.runDir : null;
         const tgt = opts.getTarget ? opts.getTarget() : null;
+        // the run he really made (recent) must match the asked one — e.g. asked 3, ran to 9 → wrong, even if the flick fits the 9 run
+        const ranDir = S.relRunDir != null ? S.relRunDir : facingRun;   // the run before the let-go (an early left push is not the run)
+        if (tgt && tgt.facing != null && facingRun !== null && facingRun !== undefined && ranDir != null && Math.abs(sdiff(ranDir, tgt.facing)) > DT.RUN_TOL) {
+          S.exc = null; const r = result({ ok: false, code: 'RUN_DIR', runDir: ranDir, want: tgt.facing }, s.t); return r;
+        }
         S.state = 'armed';
         S.armed = { t0: s.t, rsDir: ra, facing: tgt ? tgt.facing : facingRun, tgt,
                     lsAtFlick: lm, lsMinBefore: S.lsMinSinceRun, lsPushBefore: s.t - S.lsLastPushT,
@@ -387,6 +398,7 @@ function makeSharpDetector(opts) {
     S.hist.push({ t: s.t, lm, la }); while (S.hist.length && S.hist[0].t < s.t - 400) S.hist.shift();
     if (!p) return null;
     if (lm >= 0.6) { S.runDir = la; S.runT = s.t; }
+    if (p.lm >= ST.NEU && lm < ST.NEU) S.relRunDir = S.runDir;   // the run as it was at the let-go (an early push after it is not "the run")
     if (lm < ST.NEU) S.lastNeuT = s.t;
     const press = d && !p.d, release = !d && p.d;
     // after a result: wait until Dash has been let go for 0.3 s, so the rest of the same try isn't read as a new one
@@ -398,6 +410,10 @@ function makeSharpDetector(opts) {
         const facingRun = (isLearn() || s.t - S.runT < 1500) ? S.runDir : null;
         S.A = { t1: s.t, rel1: null, lsAtP1: lm, sinceNeu: s.t - S.lastNeuT, facing: tgt ? tgt.facing : facingRun, tgt };
         S.state = 'tap1';
+        // step 1 wrong: the run (recent) went another way than asked → the rep ends at once
+        const ranDir = (s.t - S.lastNeuT < 1000 && S.relRunDir != null) ? S.relRunDir : facingRun;   // let go recently → the run before the let-go
+        if (tgt && facingRun !== null && facingRun !== undefined && ranDir != null && Math.abs(sdiff(ranDir, tgt.facing)) > ST.DIR_TOL)
+          return result({ ok: false, code: 'ST_RUN_DIR', runDir: ranDir, want: tgt.facing, lsAt1: lm, A: S.A, P: null }, s.t);
         // his rule: the 1st Dash tap must come with the left stick released — wrong → the rep ends at once.
         // Not when the sharp touch goes straight on (same way he already runs): then the stick stays held.
         if (needRel() && lm >= ST.NEU && tgt && tgt.off !== 0) {
@@ -700,7 +716,7 @@ const BUF = []; const BUFMS = 3000;
 let target = null, mode = 'prompt', learn = true, test = null, frozen = null;
 const stats = { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} };
 const NAMES = { RS_RELEASED: 'Right stick let go too early', LS_NOT_RELEASED: 'Left stick not back to centre',
-  TOO_SLOW: 'Left push too slow', NO_PUSH: 'No left-stick push', WRONG_ORDER: 'Left stick pushed first', LS_AGAIN: 'Wrong stick — left instead of right',
+  TOO_SLOW: 'Left push too slow', NO_PUSH: 'No left-stick push', WRONG_ORDER: 'Left stick pushed first', LS_AGAIN: 'Wrong stick — left instead of right', RUN_DIR: 'Ran the wrong way', ST_RUN_DIR: 'Ran the wrong way',
   RS_SOFT: 'Right stick flick too soft', NOT_SIDEWAYS: 'Right stick not to the side', WRONG_SIDE: 'Wrong side',
   ST_LS_HELD: 'Left stick not back to centre', ST_DIR_EARLY: 'Direction pushed before the 1st tap', ST_TAPS_SLOW: 'Taps too far apart',
   ST_NO_DIR: 'No direction on the 2nd tap', ST_DIR_LATE: 'Direction came after the 2nd tap', ST_WRONG_DIR: 'Wrong direction',
@@ -931,6 +947,7 @@ function explainRaw(r) {
     case 'LS_NOT_RELEASED': return ['❌ Left stick never went back to the centre', 'bad', `Lowest it got: <b>${pc(r.lsMin)}</b> (the game's centre line is ~35%). Holding the left stick blocks the move — it needs a <b>fresh push from the centre</b>. Let it snap back fully before the flick.`];
     case 'TOO_SLOW': return ['❌ Left push too slow', 'bad', `The left-stick push came <b>${ms(r.gap)}</b> after the flick. The game only looks back about <b>300 ms</b>. Flick and push almost together: "flick–push".`];
     case 'NO_PUSH': return ['❌ No left-stick push', 'bad', `The right stick was flicked, but the left stick wasn't pushed again within the window. The left-stick push is what fires the double touch.`];
+    case 'RUN_DIR': case 'ST_RUN_DIR': return ['❌ Ran the wrong way', 'bad', `You ran to <b>${clockH(r.runDir)}</b>; the blue arrow asked <b>${clockH(r.want)}</b>. Step 1 is the run in the asked direction — the move after it is read from that run.`];
     case 'LS_AGAIN': return ['❌ Wrong stick — left instead of right', 'bad', `After letting go of the left stick, step 2 is the <b>RIGHT stick</b> hard to the side. You used the <b>left stick</b> (to ${clock(r.lsDir)}) instead. In a match he just runs on — no double touch.`];
     case 'WRONG_ORDER': return ['❌ Left stick pushed before the flick', 'bad', `Order: <b>let go of left → flick right and hold → push left</b>. Your left push came first, so there was no fresh push after the flick.`];
     case 'RS_SOFT': return ['❌ Right-stick flick too soft', 'bad', `It only reached <b>${pc(r.rsPeak)}</b>. The game needs about <b>80%</b>. Flick all the way to the rim.`];
@@ -1204,7 +1221,7 @@ const CUES = {
   RS_RELEASED: 'Keep the orange dot on the rim until the blue dot has left the centre.',
   LS_NOT_RELEASED: 'Let the blue dot snap fully into the centre before the flick.',
   TOO_SLOW: 'Flick–push as one beat: "ta-tap".', NO_PUSH: 'After the flick, push the left stick straight away.',
-  WRONG_ORDER: 'Blue to the middle → orange out → blue out.', LS_AGAIN: 'Step 2 is the RIGHT stick.', RS_SOFT: 'Orange dot all the way to the rim.',
+  WRONG_ORDER: 'Blue to the middle → orange out → blue out.', LS_AGAIN: 'Step 2 is the RIGHT stick.', RUN_DIR: 'Run where the blue arrow points.', ST_RUN_DIR: 'Run where the blue arrow points.', RS_SOFT: 'Orange dot all the way to the rim.',
   NOT_SIDEWAYS: 'Orange arrow = where the ball goes. Match it.', WRONG_SIDE: 'Orange arrow = where the ball goes. Match it.',
   ST_LS_HELD: 'Blue dot to the centre first.', ST_DIR_EARLY: 'Tap → then push + tap.', ST_TAPS_SLOW: 'One quick "ta-tap".',
   ST_NO_DIR: 'Blue dot out on the arrow, then the 2nd tap.', ST_DIR_LATE: 'Blue dot out first, then the 2nd tap.',
