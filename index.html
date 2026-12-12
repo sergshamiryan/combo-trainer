@@ -133,7 +133,7 @@
     <option value="0" id="matchOpt">Match timing (0.3 s)</option>
   </select>
   <span id="stOpts" class="row" style="gap:6px;display:none">
-    <select id="stRel" title="Left stick back first"><option value="1">Left stick back first: on</option><option value="0">Left stick back first: off</option></select>
+    <select id="stRel" title="Left stick back first"><option value="1">Left stick back first: on</option></select>
     <select id="dashBtn" title="Your Dash button"><option value="5">Dash = R1 (cancel = R1+R2)</option><option value="7">Dash = R2 (cancel = R2+R1)</option></select>
     <select id="relVar" title="What comes after letting go"><option value="x">Press ✕ when you think it's centred</option><option value="only">Release only</option><option value="rs">Release → right-stick flick</option><option value="dash">Release → Dash tap</option></select>
     <select id="xBtn" title="Your I'm-centred button"><option value="0">Centred button = ✕ / A</option><option value="2">Centred button = □ / X</option><option value="4">Centred button = L1 / LB</option></select>
@@ -398,6 +398,12 @@ function makeSharpDetector(opts) {
         const facingRun = (isLearn() || s.t - S.runT < 1500) ? S.runDir : null;
         S.A = { t1: s.t, rel1: null, lsAtP1: lm, sinceNeu: s.t - S.lastNeuT, facing: tgt ? tgt.facing : facingRun, tgt };
         S.state = 'tap1';
+        // his rule: the 1st Dash tap must come with the left stick released — wrong → the rep ends at once.
+        // Not when the sharp touch goes straight on (same way he already runs): then the stick stays held.
+        if (needRel() && lm >= ST.NEU && tgt && tgt.off !== 0) {
+          const base = { lsAt1: lm, A: S.A, P: null };
+          return result(Object.assign({ ok: false, code: S.A.sinceNeu < 1000 ? 'ST_DIR_EARLY' : 'ST_LS_HELD' }, base), s.t);
+        }
       }
       return null;
     }
@@ -421,7 +427,10 @@ function makeSharpDetector(opts) {
       if (s.t - P.t2 < 80) return null;
       const gap = P.t2 - A.t1, tap1 = (A.rel1 === null ? P.t2 : A.rel1) - A.t1;
       const base = { gap, tap1, lsAt1: A.lsAtP1, lsAt2: P.lsAt2, A, P };
-      if (needRel() && A.lsAtP1 >= ST.NEU) {
+      // straight on (prompt off 0, or in free mode the 2nd-tap direction within the tolerance of the run): no release needed
+      const dirNow = P.dirRead ? P.dirRead.la : null;
+      const straight = A.tgt ? A.tgt.off === 0 : (dirNow !== null && A.facing !== null && A.facing !== undefined && Math.abs(sdiff(dirNow, A.facing)) <= ST.DIR_TOL);
+      if (needRel() && A.lsAtP1 >= ST.NEU && !straight) {
         if (A.sinceNeu < 1000) return result(Object.assign({ ok: false, code: 'ST_DIR_EARLY' }, base), s.t);
         return result(Object.assign({ ok: false, code: 'ST_LS_HELD' }, base), s.t);
       }
@@ -769,9 +778,9 @@ function newTargetST() {
   const off = ts ? ts.off : [0, 30, -30, 45, -45][Math.floor(Math.random() * 5)];
   target = { facing, off };
   drawPic(target);
-  const to = clockH((facing + off + 360) % 360), rel = $('stRel').value === '1';
+  const to = clockH((facing + off + 360) % 360), rel = $('stRel').value === '1' && off !== 0;   // straight on: keep the stick held
   $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → sharp touch to <b>${to}</b>` +
-    `<small>${learn ? 'Go slow — only the order counts. ' : ''}${rel ? 'Left stick back to the centre, ' : ''}tap Dash, tap Dash again with the left stick to ${to}.</small>`;
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}${off === 0 ? `Straight on: keep the left stick held to ${to}, tap Dash twice.` : `${rel ? 'Left stick back to the centre, ' : ''}tap Dash, tap Dash again with the left stick to ${to}.`}</small>`;
 }
 const T_RL = [0, 45, 90, 135, 180, 225, 270, 315].map(facing => ({ facing }));
 function newTargetRL() {
@@ -797,17 +806,18 @@ function newTarget() {
   if (combo === 'rl') return newTargetRL();
   if (mode === 'free' && !SESSION) { target = null; drawPic(null); $('prompt').innerHTML = 'Free — any direction<small>' + (learn ? 'Go slow — only the order counts. ' : '') + 'Run with the left stick any way, then do a double touch to either side.</small>'; return; }
   const ts = sessTarget();
-  const facing = ts ? ts.facing : (combo === 'ts' ? [0, 180] : [0, 90, 180, 270])[Math.floor(Math.random() * (combo === 'ts' ? 2 : 4))];
+  const fl = combo === 'ts' ? [0, 180] : combo === 'dt' ? Array.from({ length: 24 }, (_, i) => i * 15) : [0, 90, 180, 270];
+  const facing = ts ? ts.facing : fl[Math.floor(Math.random() * fl.length)];
   const side = ts ? ts.side : (Math.random() < 0.5 ? 1 : -1);
   target = { facing, side };
   drawPic(target);
-  const rsClock = clock((facing + 90 * side + 360) % 360);
+  const rsClock = clockH((facing + 90 * side + 360) % 360);
   if (combo === 'ts') { $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → both sticks to <b>${rsClock}</b> → shoot → cancel` +
     `<small>${learn ? 'Go slow — only the order counts. ' : ''}Left stick to the centre, right stick to ${rsClock} and hold, left stick to ${rsClock}, Shoot, then R1+R2.</small>`; return; }
   if (combo === 'tc') { $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → double touch to <b>${rsClock}</b> → shoot → cancel` +
     `<small>${learn ? 'Go slow — only the order counts. ' : ''}Double touch, then Shoot, then R1+R2 with the left stick where you want to go.</small>`; return; }
-  $('prompt').innerHTML = `Run to <b>${clock(facing)}</b> → double touch to <b>${rsClock}</b>` +
-    `<small>${learn ? 'Go slow — only the order counts. ' : ''}Hold left stick to ${clock(facing)}, let it go, right stick to ${rsClock} and hold, push left stick.</small>`;
+  $('prompt').innerHTML = `Run to <b>${clockH(facing)}</b> → double touch to <b>${rsClock}</b>` +
+    `<small>${learn ? 'Go slow — only the order counts. ' : ''}Hold left stick to ${clockH(facing)}, let it go, right stick to ${rsClock} and hold, push left stick.</small>`;
 }
 let winScale = 1;
 const detDT = makeDetector({ getTarget: () => target, isLearn: () => learn, scale: () => winScale });
@@ -820,7 +830,7 @@ let det = detDT;
 
 // live step checklist (Learn helps most, shown in every mode)
 function renderStepsST(lm, dash) {
-  const S = detST.S, A = S.A, rel = $('stRel').value === '1';
+  const S = detST.S, A = S.A, rel = $('stRel').value === '1' && !(target && target.off === 0);   // straight on: no release step
   const li = (ok, now, txt) => `<div style="padding:4px 0;font-size:16px;${now ? 'color:var(--warn);font-weight:600' : ok ? 'color:var(--ok)' : 'color:var(--dim)'}">${ok ? '✅' : now ? '👉' : '⬜'} ${txt}</div>`;
   const s1 = A ? A.lsAtP1 < ST.NEU : lm < ST.NEU;
   const s2 = S.state === 'tap1' || S.state === 'pend';
@@ -1183,6 +1193,9 @@ const saveHist = h => { try { localStorage.setItem(HIST_KEY, JSON.stringify(h.sl
 const COMBO_NAME = { dt: 'Double touch', st: 'Sharp touch', tc: 'Double touch cancel', ts: 'Tess cancel', rl: 'Left stick release', sc: 'Shot cancel turn' };
 // directions: double touch / cancel = run 3,12,9,6 × ball to either side; sharp touch = run × 30/45° either side (+ straight in random)
 const T_DT = [[0, -1], [0, 1], [90, 1], [90, -1], [180, -1], [180, 1], [270, 1], [270, -1]].map(([facing, side]) => ({ facing, side }));
+// double touch: every clock direction incl. half hours (every 15°: 12, 12:30, 1, 1:30 …), both sides — his ask 2026-12-12
+// order spread round the clock (7 × 15° steps), so a cycle / speed ladder meets diagonals and half hours early, not 12 → 12:30 → 1 …
+const T_DT_ALL = Array.from({ length: 48 }, (_, i) => ({ facing: ((i * 7) % 24) * 15, side: (i + Math.floor(i / 24)) % 2 ? -1 : 1 }));
 const T_ST = [[0, -45], [0, 45], [90, -30], [90, 30], [180, -45], [180, 45], [270, -30], [270, 30]].map(([facing, off]) => ({ facing, off }));
 const T_TS = [[0, -1], [0, 1], [180, 1], [180, -1]].map(([facing, side]) => ({ facing, side }));
 const T_SC = [[0, 90], [0, -90], [90, -90], [90, 90], [180, 90], [180, -90], [270, -90], [270, 90], [0, 180], [90, 180], [180, 180], [270, 180]].map(([facing, turn]) => ({ facing, turn }));
@@ -1281,11 +1294,11 @@ function applyPhase() {
 }
 function sessTarget() {
   const S = SESSION; if (!S || !S.ph || S.rest) return null;
-  const list = combo === 'st' ? T_ST : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : T_DT, ph = S.ph;
+  const list = combo === 'st' ? T_ST : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : combo === 'dt' ? T_DT_ALL : T_DT, ph = S.ph;
   if (ph.tgt === 'fixed') return list[0];
   if (ph.tgt === 'blocked') return list[Math.floor(S.n / 3) % list.length];
   if (ph.tgt === 'serial') return list[S.n % list.length];
-  const pool = combo === 'st' ? T_ST_RAND : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : T_DT;      // random, never the same twice in a row
+  const pool = combo === 'st' ? T_ST_RAND : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : combo === 'dt' ? T_DT_ALL : T_DT;      // random, never the same twice in a row
   let t; do { t = pool[Math.floor(Math.random() * pool.length)]; } while (S.lastT && pool.length > 1 && t.facing === S.lastT.facing && t.side === S.lastT.side && t.off === S.lastT.off && t.turn === S.lastT.turn);
   return (S.lastT = t);
 }
@@ -1414,7 +1427,7 @@ function setCombo(c) {
   combo = c; det = c === 'st' ? detST : c === 'tc' ? detTC : c === 'ts' ? detTS : c === 'rl' ? detRL : c === 'sc' ? detSC : detDT;
   const st = c === 'st';
   $('stOpts').style.display = c === 'dt' ? 'none' : 'inline-flex';
-  $('stRel').style.display = st ? '' : 'none';
+  $('stRel').style.display = 'none';   // always on (his rule): 1st Dash tap with the left stick released
   $('shotBtn').style.display = (c === 'tc' || c === 'ts' || c === 'sc') ? '' : 'none';
   $('relVar').style.display = $('relBlind').style.display = c === 'rl' ? '' : 'none';
   $('xBtn').style.display = c === 'rl' && $('relVar').value === 'x' ? '' : 'none';
