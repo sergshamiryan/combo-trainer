@@ -483,13 +483,14 @@ function makeSharpDetector(opts) {
 // the Double Touch skill card, and only if the shot is SENT (= Shoot let go, or 270 ms after the press if held) inside a short window
 // measured from the left-stick push that fired the double touch. Sent later → it waits for the 2nd touch and R1+R2 can't stop it any
 // more (full double touch + full kick). The cancel works only AFTER the kick has started (kick start = the send, or the window
-// opening if sent earlier — held until then, likely); R1+R2 before that (or while Shoot is still held) throws the shot away and the
+// opening if sent earlier — held until then, proven by emulation 2026-12-13); R1+R2 before that (or while Shoot is still held) throws the shot away and the
 // double touch still plays to its end. Window ends scale with the playback rate: Dribbling ~86 / 99 (card included).
 const TC = { STEP: 18, SEND_FULL: 270, CANCEL_AFTER_SEND: 260, CONTACT_AFTER_SEND: 315,
              SHOT_END: 1500, LEARN_END: 8000, TILT: 0.35, MARGIN: 18,
              WIN: { 86: { straight: [278, 389], ball: [352, 481], back: [315, 407] },     // send window, ms after the left-stick push
                     99: { straight: [278, 352], ball: [333, 444], back: [296, 370] } },
-             NOCARD: { straight: 648, ball: 796, back: 611 } };                            // without the card: first kick (ms) = end of the move
+             NOCARD: { straight: 648, ball: 796, back: 611 },
+             TOUCH2: { 86: { straight: 480, ball: 590, back: 500 }, 99: { straight: 460, ball: 570, back: 490 } } };   // the game drops a late shot here                            // without the card: first kick (ms) = end of the move
 // which double touch the left-stick push picked: straight (±34° of the run), 45° bend to the ball side, or the bend back
 function dtVersion(ir) {
   const A = ir.A, P = ir.P;
@@ -522,6 +523,7 @@ function makeTessDetector(opts) {
       D.active = s.t < D.kick + TC.CONTACT_AFTER_SEND && !D.cancelled;
       if (D.active && !d) S.kcUsed = false;    // re-arm: Dash seen up while a shot is in progress
     }
+    if (S.ghost) { if (s.t >= S.ghost.until) S.ghost = null; else if (combo) S.kcUsed = true; else if (!d && S.ghost.sawShot) S.kcUsed = false; if (S.ghost) S.ghost.sawShot = true; }
     if (S.cooldown) { if (!f && !sh) S.cooldown = false; return null; }
 
     if (S.state === 'dt') {
@@ -571,6 +573,8 @@ function makeTessDetector(opts) {
       const close = D.win[1] * sc(), open = D.win[0];
       if (!L() && !combo && ((D.sendKnown && D.send - D.tFire > close) || (!D.sendKnown && s.t - D.tFire > close))) {
         const b = base(); b.held = !D.sendKnown; b.lateBy = (D.sendKnown ? D.send : s.t) - D.tFire;
+        const t2 = ((TC.TOUCH2[opts.drib ? opts.drib() : 86] || TC.TOUCH2[86])[D.ver]) || 480;
+        S.ghost = { until: D.tFire + t2 };
         return result(Object.assign({ ok: false, code: 'TC_SHOT_LATE' }, b), s.t);
       }
       if (combo) {
@@ -578,15 +582,14 @@ function makeTessDetector(opts) {
         b.held = D.rel === null; b.cancelVsKick = s.t - D.kick;
         if (b.cancelAfter < TC.STEP) return result(Object.assign({ ok: false, code: 'TC_SAME_TIME' }, b), s.t);
         // still holding Shoot (not sent yet): the cancel only throws the shot away, the double touch plays to its end
-        if (!D.sendKnown) return result(Object.assign({ ok: false, code: 'TC_CANCEL_HELD' }, b), s.t);
+        if (!D.sendKnown) { S.kcUsed = true; return result(Object.assign({ ok: false, code: 'TC_CANCEL_HELD' }, b), s.t); }
         // sent, but the kick hasn't started yet (Shoot let go before the window opened): same — the shot is lost
-        if (!L() && s.t < D.kick + TC.STEP) return result(Object.assign({ ok: false, code: 'TC_CANCEL_BEFORE_KICK' }, b), s.t);
-        if (!L() && s.t > D.deadline) return result(Object.assign({ ok: false, code: 'TC_LATE' }, b), s.t);
+        if (!L() && s.t < D.kick + TC.STEP) { S.kcUsed = true; return result(Object.assign({ ok: false, code: 'TC_CANCEL_BEFORE_KICK' }, b), s.t); }
+        if (!L() && s.t > D.deadline) { if (s.t < D.kick + TC.CONTACT_AFTER_SEND) S.kcUsed = true; return result(Object.assign({ ok: false, code: 'TC_LATE' }, b), s.t); }
         if (S.kcUsed) return result(Object.assign({ ok: false, code: 'TC_STUCK' }, b), s.t);
         S.kcUsed = true; D.cancelled = true;
         const warns = [], sa = D.send - D.tFire;
-        if (sa < open) warns.push(`Shoot let go at ${Math.round(sa)} ms — before the first touch (window opens ~${open} ms); the game most likely holds it until then (not proven). Tap ON the first touch`);
-        else if (sa < open + TC.MARGIN || sa > D.win[1] - TC.MARGIN) warns.push(`Shoot let go at ${Math.round(sa)} ms — on the edge of the ${open}–${D.win[1]} ms window; aim for the middle (~${Math.round((open + D.win[1]) / 2)} ms)`);
+        if (sa >= open && (sa < open + TC.MARGIN || sa > D.win[1] - TC.MARGIN)) warns.push(`Shoot let go at ${Math.round(sa)} ms — on the edge of the ${open}–${D.win[1]} ms window; aim for the middle (~${Math.round((open + D.win[1]) / 2)} ms)`);
         if (b.cancelVsKick < 50 || b.cancelVsKick > 200) warns.push(`R1+R2 came ${Math.round(b.cancelVsKick)} ms after the kick started — best 50–200 ms`);
         if (lm < TC.TILT) warns.push('left stick in the middle at the cancel: he only walks off (~5 km/h). Point it where you want to go');
         if (D.dashAtShot) warns.push('R1 was held at the Shoot press — fine now, but let go of R1 as you press Shoot or the next cancel can lock');
@@ -724,7 +727,7 @@ function makeShotCancelDetector(opts) {
         const b = { D, cancelAfter: s.t - D.tShot, cancelVsSend: s.t - D.send, tCancel: s.t, lsAtCancel: lm, dirCancel: la, turn: sdiff(la, D.facing),
                     sprint: D.sprint, held: D.rel === null };
         if (b.cancelAfter < TC.STEP) return result(Object.assign({ ok: false, code: 'SC_SAME_TIME' }, b), s.t);
-        if (!L() && s.t > D.deadline) return result(Object.assign({ ok: false, code: 'SC_LATE' }, b), s.t);
+        if (!L() && s.t > D.deadline) { if (s.t < D.send + TC.CONTACT_AFTER_SEND) S.kcUsed = true; return result(Object.assign({ ok: false, code: 'SC_LATE' }, b), s.t); }
         if (S.kcUsed) return result(Object.assign({ ok: false, code: 'SC_STUCK' }, b), s.t);
         S.kcUsed = true; D.cancelled = true;
         if (D.turnShot && s.t >= D.send) return result(Object.assign({ ok: false, code: 'SC_TURNSHOT', sentOff: D.sentRead.off }, b), s.t);
@@ -778,7 +781,7 @@ const RULES = {
       From the code: up to 45° turn the stick and tap together; at 60° and wider the plain cut is as quick or quicker.`,
   tc: `<b>Double touch cancel, the game's rules (from the code):</b><br>
       1–3. <b>Double touch</b> as usual: left stick to the centre → right stick hard to the side and hold → push the left stick.<br>
-      4. <b>Tap Shoot ON the first touch</b> (straight) or <b>right after it</b> (45° bend) and let go at once. Only with the <b>Double Touch skill card</b>: the game cuts the double touch only if you <b>let go</b> of Shoot ~0.28–0.39 s after the left-stick push (straight; 45° bend ~0.35–0.48 s; Dribbling 99 a bit earlier). Later → it waits for the 2nd touch and the cancel is dead. Without the card the 2nd touch always plays first.<br>
+      4. <b>Tap Shoot ON the first touch</b> (straight) or <b>right after it</b> (45° bend) and let go at once. Only with the <b>Double Touch skill card</b>: the game cuts the double touch only if you <b>let go</b> of Shoot ~0.28–0.39 s after the left-stick push (straight; 45° bend ~0.35–0.48 s; Dribbling 99 a bit earlier). Later → it waits for the 2nd touch and the cancel is dead. Earlier is fine: the game holds it and kicks on the 1st touch (proven). Without the card the 2nd touch always plays first.<br>
       5. <b>Super Cancel = R1 + R2</b> (Dash + the other trigger), with the left stick pointing where you want to go.<br>
       • It only works <b>while the shot is in progress</b>, and <b>not in the same instant</b> as the Shoot press (at least ~0.02 s after).<br>
       • One of the two buttons must be <b>freshly pressed while the other is already down</b> — either order.<br>
@@ -1017,8 +1020,8 @@ function explainRaw(r) {
     case 'TC_LATE': return ['❌ Cancel too late — the shot went off', 'bad', r.noCancel ? `No R1+R2 came before the window closed (~0.26 s after the kick started). The ball is kicked.` : `R1+R2 came ${ms(r.cancelVsKick)} after the kick started. The window ends at ~260 ms. Press R1+R2 a beat after letting go of Shoot (50–200 ms).`];
     case 'TC_SHOT_LATE': return ['❌ Shoot let go too late — full double touch', 'bad', `${r.held ? 'You were still holding Shoot' : 'You let go of Shoot'} at <b>${ms(r.lateBy)}</b> after the double touch fired. With your card and Dribbling the ${r.ver === 'ball' ? '45° bend' : r.ver === 'back' ? 'bend back' : 'straight'} double touch only takes a shot until <b>${r.win ? r.win[1] : '—'} ms</b>. Later, the game waits for the <b>2nd touch</b>, and from then R1+R2 can't stop the shot: full double touch + full kick. <b>Tap Shoot on the first touch and let go at once.</b>`];
     case 'TC_NO_CARD': return ['❌ Not possible without the Double Touch card', 'bad', `Without the <b>Double Touch</b> skill card the game never lets Shoot/Pass cut into the double touch: the kick only comes at the 2nd touch (~0.65 s, straight) or at the end of the move (~0.80 s, 45° bend). This combo needs a player with the card (switch the setting to "yes" if yours has it).`];
-    case 'TC_CANCEL_HELD': return ['❌ R1+R2 while still holding Shoot', 'bad', `The shot wasn't sent yet (Shoot still held). In a double touch that cancel only <b>throws the shot away</b> — the double touch still plays to its end. <b>Let go of Shoot first</b> (tap it), then R1+R2.`];
-    case 'TC_CANCEL_BEFORE_KICK': return ['❌ R1+R2 before the kick started', 'bad', `You let go of Shoot at ${ms(r.sendAfter)} — before the first touch — and R1+R2 came before the kick could start (~${r.win ? r.win[0] : 278} ms). That throws the shot away and the double touch plays out. Tap Shoot <b>on</b> the first touch, then R1+R2 a beat later.`];
+    case 'TC_CANCEL_HELD': return ['❌ R1+R2 while still holding Shoot', 'bad', `The shot wasn't sent yet (Shoot still held). In a double touch that cancel only <b>throws the shot away</b> — the double touch still plays to its end — and the cancel is now <b>used up</b> until you let go of R1 during a shot. <b>Let go of Shoot first</b> (tap it), then R1+R2.`];
+    case 'TC_CANCEL_BEFORE_KICK': return ['❌ R1+R2 before the kick started', 'bad', `R1+R2 came before the kick started (the game holds an early Shoot and kicks at ~${r.win ? r.win[0] : 278} ms). The double touch ignores it, and that press <b>used up the cancel</b>: the shot kicks in full. Press R1+R2 <b>after</b> ~${r.win ? r.win[0] : 278} ms. (Let go of R1 during the next shot to free the cancel again.)`];
     case 'TC_STUCK': return ['❌ Cancel locked — R1 was never let go', 'bad', `After a cancel the game keeps it "used" until it sees <b>R1 up while a shot is in progress</b>. You kept R1 down from the Shoot press, so this cancel did nothing and the shot goes off. <b>Let go of R1 as you press Shoot</b>, then press R1+R2.`];
     case 'TS_LS_DIR': return ['❌ Left stick not to the same side', 'bad', `The double touch fired, but the left stick went to <b>${clock(r.lsDir)}</b>. For the Tess cancel both sticks go to <b>${clock(r.rsDir)}</b> — the left stick on the ball's side makes it bend instead of a small straight shift.`];
     case 'RL_PERFECT': return ['✅ Clean release', 'ok', `Down to <b>${Math.round(r.low * 100)}%</b>, centre reached in ${Math.round(r.t35)} ms. That's a real spring-back.`];
