@@ -2502,7 +2502,7 @@ function spdStart() {
   $('learn').value = '0'; learn = false;
   Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
   $('spdBtn').textContent = '⏹ Stop speed test';
-  $('result').innerHTML = `<div class="head">⚡ Speed test: ${SPD.n} rounds · ${SPD_LBL[lvl]} · window ${SPD.win} ms</div><div class="why">Watch the target. Each round the direction appears and the yellow bar starts at once: run that way and do the move — it must be <b>done</b> before the bar runs out. Between rounds the direction is hidden for a moment.</div>`;
+  $('result').innerHTML = `<div class="head">⚡ Speed test: ${SPD.n} rounds · ${SPD_LBL[lvl]} · window ${SPD.win} ms</div><div class="why">Watch the target. Start with the left stick <b>on the rim</b> — round 1 begins only then. Each round the direction appears and the yellow bar starts at once: roll the stick round to it, run that way and do the move — it must be <b>done</b> before the bar runs out. Between rounds the direction is hidden for a moment.</div>`;
   newTarget(); SPD.phase = 'rest'; SPD.restUntil = performance.now() + 1500; SPD.ignoreUntil = SPD.restUntil; spdOv.style.display = 'flex';
 }
 function spdNext() { SPD.round++; SPD.phase = 'go'; SPD.go = performance.now(); spdOv.style.display = 'flex'; }   // spdNoCount: no 3-2-1
@@ -2526,7 +2526,12 @@ function spdTick(now) {
       spdAfter(false, null, 'SPD_SLOW'); if (SPD) newTarget();
     }
   }
-  if (SPD && SPD.phase === 'rest') { spdHide(true); big.textContent = ''; bar.style.width = '0%'; if (now > SPD.restUntil) spdNext(); }
+  if (SPD && SPD.phase === 'rest') { spdHide(true); big.textContent = ''; bar.style.width = '0%';
+    if (SPD.round === 0) {   // spdRimStart: wait for the left stick on the rim before round 1
+      const lm = BUF.length ? BUF[BUF.length - 1].lm : 0;
+      if (lm < 0.8) { sub.textContent = 'Push the left stick to the rim (80%+) to start'; SPD.restUntil = Math.max(SPD.restUntil, now + 400); return; }
+    }
+    if (now > SPD.restUntil) spdNext(); }
 }
 function spdShow(head, cls, why) {
   $('result').innerHTML = `<div class="head ${cls}">${head}</div><div class="why">${why}</div>${spdLine()}`;
