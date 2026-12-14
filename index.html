@@ -275,6 +275,7 @@
     <div class="card" id="sess" style="display:none;border-color:var(--ok)"></div>
     <div class="card" id="result"><div class="head">Do a double touch</div><div class="why">The result and the exact mistake show here.</div></div>
     <div class="card" id="stats"></div>
+    <div class="card" id="bestCard"></div>
     <div class="card" id="tlCard">
       <div class="row" style="justify-content:space-between"><b>Last attempt (time →)</b><span class="how" id="tlLegend"><span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> right stick &nbsp; shaded = the 0.3 s window</span></div>
       <canvas id="tl" width="900" height="220"></canvas>
@@ -2731,6 +2732,49 @@ if (typeof spdHook === 'function') {
   };
 }
 rimShow(); if (rimRuleOn() && !$('prompt').textContent.startsWith('Waiting')) newTarget();
+</script>
+<script>
+// 🏆 Best results (2026-12-14): kept in this browser (localStorage), per drill. "Reset stats" doesn't touch them.
+const BEST_KEY = 'comboBest_v1';
+function bestLoad() { try { return JSON.parse(localStorage.getItem(BEST_KEY) || '{}'); } catch (e) { return {}; } }
+function bestSave(b) { try { localStorage.setItem(BEST_KEY, JSON.stringify(b)); } catch (e) {} }
+const BEST_NAME = { dt: 'Double touch', st: 'Sharp touch', tc: 'Double touch cancel', ts: 'Tess cancel', sc: 'Shot cancel turn', rl: 'Left stick release', pt: 'Pass or one-two' };
+function bestToday() { return new Date().toISOString().slice(0, 10); }
+function bestRender() {
+  const b = bestLoad()[combo] || {}, rows = [];
+  const d = x => x && x.date ? ` <span class="how">${x.date}</span>` : '';
+  rows.push(`<tr><td>Longest streak (all time)</td><td>${b.streak ? b.streak.v : '—'}${d(b.streak)}</td></tr>`);
+  rows.push(`<tr><td>Best "Test: 10 reps"</td><td>${b.test ? b.test.v + ' / 10' : '—'}${d(b.test)}</td></tr>`);
+  if (combo !== 'pt') ['easy', 'medium', 'hard'].forEach(l => {
+    let x = null; try { x = JSON.parse(localStorage.getItem('spdBest_' + combo + '_' + l) || 'null'); } catch (e) {}
+    rows.push(`<tr><td>⚡ Speed test — ${l[0].toUpperCase() + l.slice(1)}</td><td>${x ? `${x.ok} / ${x.n}${x.avg != null ? ' · ' + x.avg + ' ms' : ''}` : '—'}${d(x)}</td></tr>`);
+  });
+  if (b.react) rows.push(`<tr><td>Fastest right answer</td><td>${b.react.v} ms${d(b.react)}</td></tr>`);
+  $('bestCard').innerHTML = `<div class="row" style="justify-content:space-between"><b>🏆 Best results — ${BEST_NAME[combo] || combo}</b><button id="bestReset" class="how" style="font-size:11px;padding:2px 6px">reset records</button></div><table>${rows.join('')}</table>`;
+  $('bestReset').onclick = () => { if (!confirm('Delete the saved best results for ' + (BEST_NAME[combo] || combo) + '?')) return;
+    const all = bestLoad(); delete all[combo]; bestSave(all); ['easy', 'medium', 'hard'].forEach(l => { try { localStorage.removeItem('spdBest_' + combo + '_' + l); } catch (e) {} }); bestRender(); };
+}
+function bestPut(field, v, better) {
+  const all = bestLoad(), b = all[combo] = all[combo] || {};
+  if (!b[field] || better(v, b[field].v)) { b[field] = { v, date: bestToday() }; bestSave(all); return true; }
+  return false;
+}
+const _onResultBest = onResult;
+onResult = function (r) {
+  const pre = test ? { done: test.done, score: test.score } : null;
+  _onResultBest(r);
+  try {
+    if (stats.streak) bestPut('streak', stats.streak, (a, b) => a > b);
+    if (pre && pre.done === 9 && !test) bestPut('test', pre.score + (r.ok ? 1 : 0), (a, b) => a > b);
+    const rt = r.rt != null ? r.rt : (r.__spd != null ? r.__spd : null);
+    if (r.ok && rt != null && rt > 0) bestPut('react', Math.round(rt), (a, b) => a < b);
+  } catch (e) {}
+  bestRender();
+};
+const _setComboBest = setCombo;
+setCombo = function (c) { _setComboBest(c); bestRender(); };
+if (typeof spdEnd === 'function') { const _spdEndBest = spdEnd; spdEnd = function (x) { _spdEndBest(x); bestRender(); }; }
+bestRender();
 </script>
 </body>
 </html>
