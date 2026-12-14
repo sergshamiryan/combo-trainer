@@ -199,6 +199,7 @@
   </span>
   <button id="instr" style="border-color:var(--ok);color:var(--ok)">🎓 Instructed session</button>
   <button id="test">Test: 10 reps</button>
+  <span id="spdOpts" class="row" style="gap:6px"><button id="spdBtn" title="3-2-1 countdown, then do the move inside the time window" style="border-color:#ffd23c;color:#ffd23c">⚡ Speed test</button><select id="spdLvl" title="How big the window is"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select><select id="spdN" title="Rounds"><option value="5">5 rounds</option><option value="10" selected>10 rounds</option><option value="15">15 rounds</option></select></span>
   <span class="row" style="gap:6px">
     <select id="tmin"><option value="1">1 min</option><option value="2">2 min</option><option value="3">3 min</option><option value="5" selected>5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select>
     <button id="timerBtn">⏱ Start timer</button>
@@ -261,11 +262,11 @@
   <div class="col">
     <div class="card" id="sess" style="display:none;border-color:var(--ok)"></div>
     <div class="card" id="result"><div class="head">Do a double touch</div><div class="why">The result and the exact mistake show here.</div></div>
+    <div class="card" id="stats"></div>
     <div class="card" id="tlCard">
       <div class="row" style="justify-content:space-between"><b>Last attempt (time →)</b><span class="how" id="tlLegend"><span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> right stick &nbsp; shaded = the 0.3 s window</span></div>
       <canvas id="tl" width="900" height="220"></canvas>
     </div>
-    <div class="card" id="stats"></div>
   </div>
 </main>
 
@@ -1309,6 +1310,7 @@ function explainRaw(r) {
 }
 
 function onResult(r) {
+  if (typeof spdHook === 'function' && spdHook(r)) return;   // speed test: before GO / between rounds
   if (combo === 'pt') ptRecord(r);   // per-level numbers (saved) + auto level, in and out of the Instructed session
   if (combo === 'tb') tbRecord(r);
   if (combo === 'rl' && r.atX !== undefined && r.runDir !== undefined && (r.code === 'XC_PERFECT' || r.code === 'XC_OK' || r.code === 'XC_NOT')) CALIB.push({ at: r.atX, dir: r.runDir });
@@ -1332,6 +1334,7 @@ function onResult(r) {
   if (test && test.done >= 10) { testLine = `<div class="head ${test.score >= 8 ? 'ok' : 'warn'}">Test done: ${test.score} / 10</div>`; test = null; }
   $('result').innerHTML = `<div class="head ${cls}">${head}</div><div class="why">${why}</div><div class="nums">${nums}</div>${testLine}`;
   frozen = { until: r.t + 400, r, data: BUF.filter(s => s.t >= r.t - 1600 && s.t <= r.t + 400) };
+  if (r.__spd !== undefined && typeof spdAfterNormal === 'function') spdAfterNormal(r);
   beep(r.ok);
   renderStats();
   newTarget();   // the next clock shows at once, with the beep — never an old clock you could start running to
@@ -1500,6 +1503,7 @@ function loop() {
     if (TOUCH.on) touchMirror();
   }
   drawTimeline();
+  if (typeof spdTick === 'function') spdTick(performance.now());
   requestAnimationFrame(loop);
 }
 
@@ -2286,6 +2290,101 @@ $('tbHalf').onchange = () => { tbSaveLevel(); if (combo === 'tb') { renderTBCard
 }
 renderStats();
 loop();
+</script>
+<script>
+// ⚡ Speed test (2026-12-14): 3-2-1-GO, then the move must FINISH inside the window. Finishing before GO = wrong, window closes = wrong.
+// You may set up your run during the countdown. Match timing is forced on during the test. Not for the pass / through-ball drills (they have their own speeds).
+var SPD = null;
+const SPD_BASE = { dt: 900, st: 1000, tc: 1500, ts: 1600, sc: 1300, rl: 900 };   // Medium window, ms from GO to the move done
+const SPD_MUL = { easy: 1.45, medium: 1, hard: 0.75 };
+const SPD_LBL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+NAMES.SPD_SLOW = 'Too slow — window closed (speed test)'; NAMES.SPD_EARLY = 'Done before GO (speed test)';
+const spdOv = document.createElement('div');
+spdOv.style.cssText = 'position:fixed;left:50%;top:90px;transform:translateX(-50%);z-index:9999;pointer-events:none;text-align:center;display:none;font-weight:800;text-shadow:0 2px 12px #000';
+spdOv.innerHTML = '<div id="spdBig" style="font-size:88px;line-height:1"></div><div style="width:320px;height:12px;border:1px solid #ffd23c;border-radius:6px;margin:8px auto 0;overflow:hidden"><div id="spdBar" style="height:100%;width:100%;background:#ffd23c"></div></div><div id="spdSub" style="font-size:15px;color:#ddd;margin-top:6px"></div>';
+document.body.appendChild(spdOv);
+function spdWin(c, lvl) { return Math.round((SPD_BASE[c] || 1000) * SPD_MUL[lvl]); }
+function spdLine() { return SPD ? `<div class="nums">⚡ Speed test · ${SPD_LBL[SPD.lvl]} · round ${SPD.round} / ${SPD.n} · ${SPD.ok} right · window ${SPD.win} ms</div>` : ''; }
+function spdStart() {
+  if (combo === 'pt' || combo === 'tb') return;
+  if (typeof SESSION !== 'undefined' && SESSION) { $('result').innerHTML = '<div class="head warn">Finish or stop the Instructed session first.</div>'; return; }
+  test = null;
+  const lvl = $('spdLvl').value;
+  SPD = { n: +$('spdN').value, lvl, win: spdWin(combo, lvl), round: 0, ok: 0, times: [], codes: {}, phase: 'rest', restUntil: 0, ignoreUntil: 0, prevLearn: $('learn').value, combo };
+  $('learn').value = '0'; learn = false;
+  Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
+  $('spdBtn').textContent = '⏹ Stop speed test';
+  $('result').innerHTML = `<div class="head">⚡ Speed test: ${SPD.n} rounds · ${SPD_LBL[lvl]} · window ${SPD.win} ms</div><div class="why">Watch the target. On <b>3 · 2 · 1</b> get ready (you may start your run). On <b>GO</b> do the move — it must be <b>done</b> before the yellow bar runs out. Done before GO = wrong.</div>`;
+  newTarget(); spdNext();
+}
+function spdNext() { SPD.round++; SPD.phase = 'count'; SPD.go = performance.now() + 3000; spdOv.style.display = 'block'; }
+function spdTick(now) {
+  if (!SPD) return;
+  const big = document.getElementById('spdBig'), bar = document.getElementById('spdBar'), sub = document.getElementById('spdSub');
+  sub.textContent = `round ${SPD.round} / ${SPD.n} · ${SPD_LBL[SPD.lvl]} · ${SPD.win} ms`;
+  if (SPD.phase === 'count') {
+    const left = SPD.go - now;
+    if (left > 0) { big.textContent = Math.ceil(left / 1000); big.style.color = '#fff'; bar.style.width = '100%'; bar.style.background = '#555'; }
+    else { SPD.phase = 'go'; }
+  }
+  if (SPD.phase === 'go') {
+    const used = now - SPD.go;
+    big.textContent = 'GO!'; big.style.color = '#3ccf7a'; bar.style.background = '#ffd23c'; bar.style.width = Math.max(0, 100 - used / SPD.win * 100) + '%';
+    if (used > SPD.win) {
+      stats.n++; stats.streak = 0; stats.codes.SPD_SLOW = (stats.codes.SPD_SLOW || 0) + 1; renderStats();
+      spdShow('❌ Too slow — the window closed', 'bad', `The move wasn't done within <b>${SPD.win} ms</b> after GO. Start the instant GO shows — set your run up during the countdown.`);
+      spdAfter(false, null, 'SPD_SLOW'); if (SPD) newTarget();
+    }
+  }
+  if (SPD && SPD.phase === 'rest') { big.textContent = ''; bar.style.width = '0%'; if (now > SPD.restUntil) spdNext(); }
+}
+function spdShow(head, cls, why) {
+  $('result').innerHTML = `<div class="head ${cls}">${head}</div><div class="why">${why}</div>${spdLine()}`;
+  if (TOUCH.on) $('tres').innerHTML = `<span class="${cls}" style="font-weight:700;font-size:15px">${head}</span>`;
+  beep(cls === 'ok');
+}
+function spdHook(r) {   // true = swallowed
+  if (!SPD) return false;
+  const now = performance.now();
+  if (SPD.phase === 'go') { r.__spd = r.t - SPD.go; return false; }
+  if (SPD.phase === 'count' && now >= SPD.ignoreUntil) {
+    stats.n++; stats.streak = 0; stats.codes.SPD_EARLY = (stats.codes.SPD_EARLY || 0) + 1; renderStats();
+    spdShow('❌ Done before GO', 'bad', 'The move finished during the countdown. Get ready on 3 · 2 · 1 (your run is fine), but do the move only on <b>GO</b>.');
+    spdAfter(false, null, 'SPD_EARLY'); if (SPD) newTarget();
+  }
+  return true;   // between rounds: ignore a late leftover
+}
+function spdAfterNormal(r) {
+  const used = r.__spd;
+  if (r.ok) SPD.ok++; const line = spdLine(); if (r.ok) SPD.ok--;
+  $('result').insertAdjacentHTML('beforeend', `<div class="nums">⚡ done ${Math.round(used)} ms after GO (window ${SPD.win} ms)</div>${line}`);
+  spdAfter(r.ok, used, r.code);
+}
+function spdAfter(ok, used, code) {
+  if (ok) { SPD.ok++; SPD.times.push(used); } else SPD.codes[code] = (SPD.codes[code] || 0) + 1;
+  const now = performance.now(); SPD.phase = 'rest'; SPD.restUntil = now + 1400; SPD.ignoreUntil = now + 1400;
+  if (SPD.round >= SPD.n) spdEnd();
+}
+function spdEnd(stopped) {
+  const S = SPD; SPD = null; spdOv.style.display = 'none';
+  $('learn').value = S.prevLearn; learn = S.prevLearn === '1';
+  $('spdBtn').textContent = '⚡ Speed test';
+  if (stopped) { $('result').insertAdjacentHTML('beforeend', `<div class="head warn">Speed test stopped (${S.round - 1} / ${S.n} rounds done).</div>`); return; }
+  const avg = S.times.length ? Math.round(S.times.reduce((a, b) => a + b, 0) / S.times.length) : null, best = S.times.length ? Math.round(Math.min(...S.times)) : null;
+  const key = 'spdBest_' + S.combo + '_' + S.lvl; let prev = null; try { prev = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+  const rec = S.ok > 0 && (!prev || S.ok > prev.ok || (S.ok === prev.ok && avg != null && (prev.avg == null || avg < prev.avg)));
+  const pct = Math.round(S.ok / S.n * 100);
+  if (rec) try { localStorage.setItem(key, JSON.stringify({ ok: S.ok, n: S.n, avg, date: new Date().toISOString().slice(0, 10) })); } catch (e) {}
+  const top = Object.entries(S.codes).sort((a, b) => b[1] - a[1])[0];
+  $('result').insertAdjacentHTML('beforeend', `<div class="head ${pct >= 80 ? 'ok' : 'warn'}">⚡ Speed test done: ${S.ok} / ${S.n} right (${pct}%) · ${SPD_LBL[S.lvl]}</div>
+    <div class="why">${avg != null ? `Average ${avg} ms after GO · best ${best} ms · window ${S.win} ms.` : 'No move inside the window.'}${top ? ` Most common miss: <b>${NAMES[top[0]] || top[0]}</b>.` : ''}${rec ? ' 🏆 New best for this move + level.' : prev ? ` Your best: ${prev.ok} / ${prev.n}${prev.avg != null ? ', ' + prev.avg + ' ms' : ''}.` : ''}${pct >= 80 && S.lvl !== 'hard' ? ' Ready for the next level.' : ''}</div>`);
+}
+$('spdBtn').onclick = () => { if (SPD) spdEnd(true); else spdStart(); };
+$('test').addEventListener('click', () => { if (SPD) spdEnd(true); });
+$('instr').addEventListener('click', () => { if (SPD) spdEnd(true); });
+const _setComboSpd = setCombo;
+setCombo = function (c) { if (SPD) spdEnd(true); _setComboSpd(c); $('spdOpts').style.display = (c === 'pt' || c === 'tb') ? 'none' : ''; };
+$('spdOpts').style.display = (combo === 'pt' || combo === 'tb') ? 'none' : '';
 </script>
 </body>
 </html>
