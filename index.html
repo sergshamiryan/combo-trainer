@@ -118,12 +118,34 @@
     .stick canvas { width:95px; height:95px; }
     #tl { height:110px; }
   }
+  /* ---- Pass or one-two ---- */
+  #prompt .ptName { display:block; font-size:clamp(44px, 11vw, 84px); line-height:1.05; letter-spacing:2px; color:var(--txt); }
+  #tmid .ptName { font-size:34px; letter-spacing:1px; }
+  .ptChip { margin:3px; padding:6px 8px; min-width:86px; border-radius:8px; font-weight:700; font-size:14px; }
+  .ptChip.pass { border-color:var(--ls); color:var(--ls); }
+  .ptChip.l1 { border-color:var(--rs); color:#000; background:var(--rs); }
+  .ptKey { display:inline-block; min-width:40px; text-align:center; padding:4px 8px; margin-right:6px; border-radius:8px; border:2px solid var(--rs); color:var(--rs); font-weight:700; }
+  .ptKey.on { background:var(--rs); color:#000; }
+  #tpt { display:none; gap:10px; }
+  body.ptmode #tzL, body.ptmode #tright { display:none; }
+  body.ptmode #tbar { flex-wrap:wrap; align-content:center; gap:6px; }
+  body.ptmode #tmid { order:-1; flex-basis:100%; }
+  body.ptmode #tpt { display:flex; flex-basis:100%; }
+  .tptb { flex:1 1 0; height:120px; border-radius:16px; border:3px solid; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          font-weight:800; font-size:26px; text-align:center; touch-action:none; -webkit-user-select:none; user-select:none; }
+  .tptb small { font-size:13px; font-weight:600; opacity:.85; }
+  .tptb[data-b="ptx"] { border-color:var(--ls); color:var(--ls); background:rgba(74,163,255,0.08); }
+  .tptb[data-b="ptx"].on { background:var(--ls); color:#000; }
+  .tptb[data-b="ptl1"] { border-color:var(--rs); color:var(--rs); background:rgba(255,154,60,0.08); }
+  .tptb[data-b="ptl1"].on { background:var(--rs); color:#000; }
+  @media (max-height: 520px) and (orientation: landscape) { .tptb { height:84px; font-size:22px; } }
+  @media (max-width: 520px) { .tptb { height:116px; font-size:22px; } }
 </style>
 </head>
 <body>
 <header>
   <h1>🎮 Combo Trainer</h1>
-  <select id="combo"><option value="dt">Double touch</option><option value="st">Sharp touch (double-tap Dash)</option><option value="tc">Double touch cancel (DT → shoot → cancel)</option><option value="ts">Tess cancel (both sticks same side → shoot → cancel)</option><option value="sc">Shot cancel turn (shoot → cancel to a new direction)</option><option value="rl">Left stick release (is it really centred?)</option></select>
+  <select id="combo"><option value="dt">Double touch</option><option value="st">Sharp touch (double-tap Dash)</option><option value="tc">Double touch cancel (DT → shoot → cancel)</option><option value="ts">Tess cancel (both sticks same side → shoot → cancel)</option><option value="sc">Shot cancel turn (shoot → cancel to a new direction)</option><option value="rl">Left stick release (is it really centred?)</option><option value="pt">Pass or one-two (✕ or L1 + ✕ by position)</option></select>
   <select id="mode" title="Directions">
     <option value="prompt">Directions: prompted</option>
     <option value="free">Directions: free (any)</option>
@@ -141,6 +163,9 @@
     <select id="xBtn" title="Your I'm-centred button"><option value="0">Centred button = ✕ / A</option><option value="2">Centred button = □ / X</option><option value="4">Centred button = L1 / LB</option></select>
     <select id="relBlind" title="Show the live left stick?"><option value="0">Left stick: shown</option><option value="1">Left stick: hidden (feel it)</option></select>
     <select id="shotBtn" title="Your Shoot button"><option value="2">Shoot = □ / X</option><option value="1">Shoot = ○ / B</option><option value="3">Shoot = △ / Y</option><option value="0">Shoot = ✕ / A</option></select>
+  </span>
+  <span id="ptOpts" class="row" style="gap:6px;display:none">
+    <select id="ptLevel" title="How long you get to answer"><option value="learn">Learn: no time limit</option><option value="normal">Normal: 1.2 s</option><option value="fast">Fast: 0.8 s</option><option value="vfast">Very fast: 0.6 s</option><option value="auto">Auto: faster after 10 right in a row</option></select>
   </span>
   <button id="instr" style="border-color:var(--ok);color:var(--ok)">🎓 Instructed session</button>
   <button id="test">Test: 10 reps</button>
@@ -170,6 +195,7 @@
     <div id="tbtns"><div class="tb" data-b="r1">R1</div><div class="tb" data-b="r2">R2</div><div class="tb" data-b="shoot">□</div><div class="tb" data-b="x">✕</div></div>
     <div class="tzone" id="tzR"><div class="tbase"></div><div class="tring" id="tringR" style="border-color:#ff9a3c"></div><div class="tknob" id="tkR" style="background:#ff9a3c"></div><div class="tlbl">Right stick</div></div>
   </div>
+  <div id="tpt"><div class="tptb" data-b="ptx">✕<small>pass · defender</small></div><div class="tptb" data-b="ptl1">L1 + ✕<small>one-two · attacker</small></div></div>
 </div>
 <div id="banner">
   <canvas id="pic" width="120" height="120"></canvas>
@@ -182,6 +208,7 @@
 <main>
   <div class="col">
     <div class="card" id="steps"></div>
+    <div class="card" id="ptCard" style="display:none"></div>
     <div class="card" id="sticksCard">
       <div class="sticks">
         <div class="stick"><canvas id="lsC" width="150" height="150"></canvas>Left stick <span id="lsV">0%</span></div>
@@ -748,7 +775,71 @@ function makeShotCancelDetector(opts) {
   }
   return { step, S };
 }
-if (typeof module !== 'undefined') module.exports = { DT, ST, TC, RL, SC, makeDetector, makeSharpDetector, makeTessDetector, makeReleaseDetector, makeShotCancelDetector, ang, sdiff, clock, clockH };
+// ---- Pass or one-two: a position name flashes → defender = ✕ alone, attacker = L1 + ✕ (the one-two) ----
+// Game rule (certain, the game's own pad code emulated, docs/one_two_l1_2026-12-08 §2): L1 books the one-two run only if L1 is down on a
+// step while the pass button is held. Counts: L1 held from before the press, a short L1 tap while ✕ is held, L1 only on the last held step.
+// Gives nothing: L1 only on the release step, L1 after the release, L1 only before the press (let go before ✕ went down).
+// The pass is sent on release or when the bar fills (~0.315 s held, certain). L1 that first comes AFTER the bar filled while ✕ is still
+// held is NOT proven → graded late here (conservative). On PC L1 doesn't change the pass itself (one_two_online_2026-12-13 §2, certain).
+const PT = { BAR_FULL: 315, LATE_WATCH: 250 };
+function makePassDetector(opts) {
+  // opts.getCue(): null between names, or { id, name, role: 'pass' | 'l1', t0, limit (ms, or null = no limit) }
+  // step s = { t, x (✕ down), l1 (L1 down), other (label of another pressed button, or null) }
+  const S = { state: 'idle', prev: null, R: null, cooldown: false, doneId: null };
+  function result(r, t) { const R = S.R; S.state = 'idle'; S.R = null; S.cooldown = true; if (R) { S.doneId = R.id; r.cue = R.cue; r.role = R.role; r.name = R.cue.name; } r.t = t; return r; }
+  function step(s) {
+    const x = !!s.x, l1 = !!s.l1, o = s.other || null;
+    const p = S.prev; S.prev = { t: s.t, x, l1, o };
+    if (!p) return null;
+    const xP = x && !p.x, xR = !x && p.x, lP = l1 && !p.l1, lR = !l1 && p.l1, oP = !!o && o !== p.o;
+    // attacker: ✕ released (or the bar filled) without L1 → watch a moment so a late L1 gets its own message; the rep is already wrong
+    if (S.state === 'late') {
+      const R = S.R;
+      if (lP) return result({ ok: false, code: 'PT_L1_LATE', after: R.why, lateMs: s.t - R.sendT, rt: R.xT - R.t0 }, s.t);
+      if (s.t - R.lateT >= PT.LATE_WATCH) return result({ ok: false, code: 'PT_NO_L1', l1Off: R.l1Off, rt: R.xT - R.t0, after: R.why }, s.t);
+      return null;
+    }
+    if (S.cooldown) { if (!x && !l1 && !o) S.cooldown = false; return null; }   // one result per rep: everything let go first
+    const cue = opts.getCue ? opts.getCue() : null;
+    if (!cue || cue.id === S.doneId) {                    // between names: a press now is a guess on the rhythm
+      if (S.state === 'rep') { S.state = 'idle'; S.R = null; }
+      if (xP || lP) return result({ ok: false, code: 'PT_EARLY', btn: x && l1 ? 'L1 + ✕' : x ? '✕' : 'L1' }, s.t);
+      return null;
+    }
+    if (S.state !== 'rep' || S.R.id !== cue.id) {
+      S.state = 'rep';
+      S.R = { id: cue.id, cue, role: cue.role, t0: cue.t0, xT: null, l1Off: false, l1AtX: false };
+    }
+    const R = S.R, el = s.t - R.t0, lim = cue.limit == null ? null : cue.limit;
+    if (oP) return result({ ok: false, code: 'PT_OTHER', btn: o, rt: el }, s.t);
+    if (R.role === 'pass') {                              // defender: ✕ alone; any L1 while the name is up = he'd run
+      if (l1) return result({ ok: false, code: 'PT_DEF_L1', withX: x || R.xT !== null, rt: R.xT !== null ? R.xT - R.t0 : el }, s.t);
+      if (xP && R.xT === null) R.xT = s.t;
+      if (R.xT !== null) { if (xR) return result({ ok: true, code: 'PT_OK', rt: R.xT - R.t0, xHold: s.t - R.xT, limit: lim }, s.t); return null; }
+      if (lim !== null && el > lim) return result({ ok: false, code: 'PT_SLOW', rt: null, limit: lim }, s.t);
+      return null;
+    }
+    // attacker: L1 must be down on a step where ✕ is down, before the pass is sent
+    if (R.xT === null) { if (lP) R.l1Off = false; if (lR) R.l1Off = true; }
+    if (xP && R.xT === null) { R.xT = s.t; R.l1AtX = l1; }
+    if (R.xT !== null && x && l1) {
+      const held = s.t - R.xT;
+      if (held > PT.BAR_FULL) return result({ ok: false, code: 'PT_L1_LATE', after: 'bar', lateMs: held - PT.BAR_FULL, rt: R.xT - R.t0 }, s.t);
+      const rt = s.t - R.t0;
+      if (lim !== null && rt > lim) return result({ ok: false, code: 'PT_SLOW', rt, limit: lim, booked: true }, s.t);
+      return result({ ok: true, code: 'PT_OK', rt, how: R.l1AtX ? 'first' : 'during', addMs: R.l1AtX ? 0 : held, limit: lim }, s.t);
+    }
+    if (R.xT !== null && xR) {
+      if (lP) return result({ ok: false, code: 'PT_L1_LATE', after: 'release', lateMs: 0, rt: R.xT - R.t0 }, s.t);   // L1 only on the release step: nothing
+      S.state = 'late'; R.why = 'release'; R.sendT = s.t; R.lateT = s.t; return null;
+    }
+    if (R.xT !== null && x && s.t - R.xT > PT.BAR_FULL) { S.state = 'late'; R.why = 'bar'; R.sendT = R.xT + PT.BAR_FULL; R.lateT = s.t; return null; }
+    if (lim !== null && el > lim && R.xT === null) return result({ ok: false, code: 'PT_SLOW', rt: null, limit: lim, l1Only: l1 }, s.t);
+    return null;
+  }
+  return { step, S };
+}
+if (typeof module !== 'undefined') module.exports = { DT, ST, TC, RL, SC, PT, makeDetector, makeSharpDetector, makeTessDetector, makeReleaseDetector, makeShotCancelDetector, makePassDetector, ang, sdiff, clock, clockH };
 </script>
 
 <script>
@@ -859,6 +950,7 @@ function newTargetSC() {
     `<small>${learn ? 'Go slow — only the order counts. ' : ''}Jog or sprint (R1). Shoot with the stick still on ${run}, let go of R1 as you press Shoot, then R1+R2 with the stick to ${to}.</small>`;
 }
 function newTarget() {
+  if (combo === 'pt') return newTargetPT();
   if (combo === 'st') return newTargetST();
   if (combo === 'sc') return newTargetSC();
   if (combo === 'rl') return newTargetRL();
@@ -959,6 +1051,7 @@ function renderStepsSC(lm) {
 }
 function renderSteps(lm, rm) {
   if (SESSION && SESSION.ph && !SESSION.ph.steps) { $('steps').innerHTML = '<b>Steps</b><div class="how" style="padding:6px 0">Hidden in this phase — do it from memory.</div>'; return; }
+  if (combo === 'pt') return renderStepsPT();
   if (combo === 'st') return renderStepsST(lm, rm);
   if (combo === 'tc' || combo === 'ts') return renderStepsTC(lm, rm);
   if (combo === 'rl') return renderStepsRL(lm);
@@ -977,7 +1070,7 @@ function renderSteps(lm, rm) {
 }
 
 // every result is just Right or Wrong: all game-accepted results head as '✅ Right' (tips stay in the text below)
-function explain(r) { const e = explainRaw(r); if (e[1] === 'ok') e[0] = '✅ Right'; return e; }
+function explain(r) { const e = explainRaw(r); if (e[1] === 'ok') e[0] = '✅ Right'; if (/^PT_/.test(r.code) && r.rt != null) e[0] += ` · ${Math.round(r.rt)} ms`; return e; }
 function explainRaw(r) {
   const ms = v => `${Math.round(v)} ms`, pc = v => `${Math.round(v * 100)}%`;
   switch (r.code) {
@@ -1053,12 +1146,14 @@ function explainRaw(r) {
     case 'NX_UP': return ['❌ Pushed again before the next input', 'bad', `You did centre it (${Math.round(r.low * 100)}%), but it was back at <b>${Math.round(r.atNext * 100)}%</b> when you ${$('relVar').value === 'rs' ? 'flicked' : 'tapped'}. Keep it in the middle until the next input.`];
     case 'NX_NONE': return ['❌ No next input', 'bad', `You let go, but no ${$('relVar').value === 'rs' ? 'right-stick flick' : 'Dash tap'} came within 2 s.`];
     case 'TC_NO_CANCEL': return ['❌ No cancel', 'bad', `Shoot came, but no R1+R2 after it.`];
+    case 'PT_OK': case 'PT_DEF_L1': case 'PT_NO_L1': case 'PT_L1_LATE': case 'PT_SLOW': case 'PT_OTHER': case 'PT_EARLY': return explainPT(r);
     case 'ST_ONE_TAP': return ['❌ Only one tap', 'bad', `Only one Dash press came. A sharp touch is a <b>double tap</b>: tap, then tap again with the direction.`];
   }
   return ['?', '', ''];
 }
 
 function onResult(r) {
+  if (combo === 'pt') ptRecord(r);   // per-level numbers (saved) + auto level, in and out of the Instructed session
   if (combo === 'rl' && r.atX !== undefined && r.runDir !== undefined && (r.code === 'XC_PERFECT' || r.code === 'XC_OK' || r.code === 'XC_NOT')) CALIB.push({ at: r.atX, dir: r.runDir });
   if (SESSION) { if (SESSION.rest) return; if (sessResult(r)) return; }
   stats.n++; if (r.ok) { stats.ok++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); if (/PERFECT$/.test(r.code)) stats.perfect++; }
@@ -1072,6 +1167,7 @@ function onResult(r) {
   else if ((combo === 'tc' || combo === 'ts') && (r.cancelAfter !== undefined || r.lateBy !== undefined)) nums = `double touch → Shoot pressed: ${Math.round(r.shotAfter)} ms` + (r.sendAfter != null ? ` · let go: ${Math.round(r.sendAfter)} ms` : '') + (r.win ? ` (window ${r.win[0]}–${r.win[1]} ms)` : '') + (r.cancelVsKick !== undefined && !isNaN(r.cancelVsKick) ? ` · R1+R2 ${Math.round(r.cancelVsKick)} ms after the kick started` : '') + (r.lsAtCancel !== undefined ? ` · stick at cancel: ${Math.round(r.lsAtCancel * 100)}%` : '');
   else if (r.gap !== undefined) nums = `flick → push: ${Math.round(r.gap)} ms · left stick lowest: ${Math.round(r.lsMin * 100)}% · right stick at push: ${Math.round(r.rsAtPush * 100)}%`;
   else if (r.lsMin !== undefined) nums = `left stick lowest: ${Math.round(r.lsMin * 100)}%`;
+  if (combo === 'pt') nums = ptNums(r);
   if (timer) { timer.n++; if (r.ok) timer.ok++; else timer.codes[r.code] = (timer.codes[r.code] || 0) + 1; }
   if (test) { test.done++; test.score += r.ok ? 1 : 0; }
   let testLine = test ? `<div class="nums">Test: ${test.done} / 10 · ${test.score} right · ${test.done - test.score} wrong</div>` : '';
@@ -1090,6 +1186,7 @@ function renderStats() {
   const codes = Object.entries(stats.codes).sort((a, b) => b[1] - a[1]);
   if (codes.length) rows += `<tr><td colspan="2"><b>Your mistakes</b></td></tr>` + codes.map(([c, n]) => `<tr><td>${NAMES[c]}</td><td>${n}</td></tr>`).join('');
   $('stats').innerHTML = `<b>Session</b><table>${rows}</table>`;
+  if (combo === 'pt') $('stats').innerHTML += ptStatsHtml();
 }
 
 let actx = null;
@@ -1136,6 +1233,7 @@ function drawTimeline() {
   if (!view.length) return;
   const t1 = frozen ? frozen.r.t + 400 : now, t0 = t1 - 2000;
   const X = t => (t - t0) / 2000 * W, Y = v => H - 10 - v * (H - 20);
+  if (combo === 'pt') { drawTimelinePT(g, view, X, Y, W, H); g.lineWidth = 1; return; }
   if (combo === 'sc') {
     if (frozen && frozen.r.D && frozen.r.D.tShot != null) {
       const D = frozen.r.D, a = D.tShot, e = (D.deadline || a + 530);
@@ -1217,9 +1315,11 @@ function loop() {
     const btn = i => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
     const di = +$('dashBtn').value; s.dash = btn(di); s.five = btn(di === 5 ? 7 : 5); s.shoot = btn(+$('shotBtn').value);
     s.xb = btn(+$('xBtn').value);
+    s.x = btn(0); s.l1 = btn(4); s.other = PT_OTHER_BTNS.reduce((a, [i, n]) => a || (btn(i) ? n : null), null);   // pass drill: ✕ = 0, L1 = 4
+    LIVEPT = { x: s.x, l1: s.l1 };
     const rsB = btn(8); if (rsB && !RESETB) resetStats(true); RESETB = rsB;   // Share / View / Select = reset the session numbers
     LIVEB = { dash: s.dash, five: s.five, shoot: s.shoot };
-    BUF.push({ t: s.t, lm: mag(s.lx, s.ly), rm: mag(s.rx, s.ry), b: s.dash ? 1 : 0 });
+    BUF.push({ t: s.t, lm: mag(s.lx, s.ly), rm: mag(s.rx, s.ry), b: s.dash ? 1 : 0, x: s.x ? 1 : 0, l1: s.l1 ? 1 : 0 });
     while (BUF.length && BUF[0].t < s.t - BUFMS) BUF.shift();
     const r = (SESSION && SESSION.rest) ? null : det.step(s);
     if (r) onResult(r);
@@ -1282,6 +1382,7 @@ const CUES = {
 };
 function buildPhases(c) {
   const hist = loadHist().filter(h => h.combo === c);
+  if (c === 'pt') return buildPhasesPT(hist);
   const P = [];
   if (c === 'rl') {
     if (hist.length) P.push({ id: 'ret', title: 'Retention check — ✕ by feel', fb: 'none', steps: false, rv: 'x', blind: true, tgt: 'random', need: 5,
@@ -1319,7 +1420,7 @@ function buildPhases(c) {
 function startSession() {
   SESSION = { combo, phases: buildPhases(combo), pi: -1, ph: null, rest: false, codes: {}, scores: {}, t0: Date.now(), lastT: null };
   $('instr').textContent = '⏹ End session';
-  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind'].forEach(id => $(id).disabled = true);
+  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind', 'ptLevel'].forEach(id => $(id).disabled = true);
   Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
   nextPhase();
 }
@@ -1327,7 +1428,7 @@ function endSession(msg) {
   if (SESSION && SESSION.restTimer) clearInterval(SESSION.restTimer);
   SESSION = null; winScale = 1; learn = $('learn').value === '1';
   $('instr').textContent = '🎓 Instructed session';
-  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind'].forEach(id => $(id).disabled = false);
+  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind', 'ptLevel'].forEach(id => $(id).disabled = false);
   $('sess').style.display = msg ? 'block' : 'none'; if (msg) $('sess').innerHTML = msg;
   newTarget();
 }
@@ -1406,6 +1507,7 @@ function sessResult(r) {   // returns true if the session handled the display
   return true;
 }
 function stageMs(sc) {
+  if (combo === 'pt') return `${sc} ms to answer`;
   const base = combo === 'st' ? ST.GAP : (combo === 'tc' || combo === 'ts' || combo === 'sc') ? TC.CANCEL_AFTER_SEND : DT.WIN;
   return `${Math.round(base * sc)} ms${sc === 1 ? ' (game speed)' : ` (${sc}× the game's ${base} ms)`}`;
 }
@@ -1487,7 +1589,7 @@ $('timerBtn').onclick = () => {
 };
 
 function setCombo(c) {
-  combo = c; det = c === 'st' ? detST : c === 'tc' ? detTC : c === 'ts' ? detTS : c === 'rl' ? detRL : c === 'sc' ? detSC : detDT;
+  combo = c; det = c === 'st' ? detST : c === 'tc' ? detTC : c === 'ts' ? detTS : c === 'rl' ? detRL : c === 'sc' ? detSC : c === 'pt' ? detPT : detDT;
   const st = c === 'st';
   $('stOpts').style.display = c === 'dt' ? 'none' : 'inline-flex';
   $('stRel').style.display = 'none';   // always on (his rule): 1st Dash tap with the left stick released
@@ -1507,6 +1609,7 @@ function setCombo(c) {
   if (c === 'tc' || c === 'ts') $('tlLegend').innerHTML = '<span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--rs)">■</span> right stick &nbsp; <span style="color:#3ccf7a">■</span> shoot + cancel window &nbsp; <span style="color:#ff6ad5">■</span> cancel';
   $('result').innerHTML = `<div class="head">${c === 'rl' ? 'Run, then let the left stick go' : 'Do a ' + (st ? 'sharp touch' : c === 'tc' ? 'double touch cancel' : c === 'ts' ? 'Tess cancel' : c === 'sc' ? 'shot cancel turn' : 'double touch')}</div><div class="why">The result and the exact mistake show here.</div>`;
   document.title = 'Combo Trainer — ' + (st ? 'Sharp Touch' : c === 'tc' ? 'Double Touch Cancel' : c === 'ts' ? 'Tess Cancel' : c === 'rl' ? 'Left Stick Release' : c === 'sc' ? 'Shot Cancel Turn' : 'Double Touch');
+  setComboPT(c === 'pt');
   Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
   frozen = null; test = null;
   newTarget();
@@ -1540,6 +1643,7 @@ function touchPad() {
   const buttons = []; for (let i = 0; i < 17; i++) buttons.push({ pressed: false, value: 0 });
   const set = (i, on) => { if (on) buttons[i] = { pressed: true, value: 1 }; };
   set(5, TOUCH.b.r1); set(7, TOUCH.b.r2); set(+$('shotBtn').value, TOUCH.b.shoot); set(+$('xBtn').value, TOUCH.b.x);
+  if (combo === 'pt') { set(0, TOUCH.b.ptx || TOUCH.b.ptl1); set(4, TOUCH.b.ptl1); }   // pass drill: L1 + ✕ is one screen button
   return { id: 'Screen touch', mapping: 'standard', axes: [TOUCH.L.x, TOUCH.L.y, TOUCH.R.x, TOUCH.R.y], buttons };
 }
 function touchStick(zone, st, knob) {
@@ -1596,6 +1700,199 @@ if (!navigator.getGamepads) {
   $('warn').textContent = 'This browser does not let pages read a controller here. ' +
     (window.isSecureContext === false ? 'The page must be opened as a file or over https (not http://).' : 'Use Chrome (Android) or Safari (iPhone).');
 }
+// =====================================================================================================================
+// Pass or one-two — a position name flashes: defender → ✕ alone, attacker → L1 + ✕ (the one-two: his 20 m run upfield).
+// Grading = makePassDetector (core script). Additions only: the other combos don't use any of this.
+// =====================================================================================================================
+const PT_OTHER_BTNS = [[1, '○'], [2, '□'], [3, '△'], [5, 'R1'], [6, 'L2'], [7, 'R2'], [10, 'L3'], [11, 'R3'], [12, 'D-pad ↑'], [13, 'D-pad ↓'], [14, 'D-pad ←'], [15, 'D-pad →']];
+const PT_POS = ['GK', 'CB', 'LB', 'RB', 'DMF', 'CMF', 'LMF', 'RMF', 'AMF', 'LWF', 'RWF', 'SS', 'CF'];
+const PT_DEF_ROLE = { GK: 'pass', CB: 'pass', LB: 'pass', RB: 'pass', DMF: 'pass', CMF: 'l1', LMF: 'l1', RMF: 'l1', AMF: 'l1', LWF: 'l1', RWF: 'l1', SS: 'l1', CF: 'l1' };
+const PT_WEIGHT = { CB: 2, CMF: 2, CF: 2 };   // ×2 in the pool: two centre-backs like a real back line; central CMF / CF (he plays centrally)
+const PT_LEVELS = { learn: { name: 'Learn', limit: null }, normal: { name: 'Normal', limit: 1200 }, fast: { name: 'Fast', limit: 800 }, vfast: { name: 'Very fast', limit: 600 } };
+const PT_ORDER = ['learn', 'normal', 'fast', 'vfast'];
+const PT_KEYS = { roles: 'comboTrainerPassRoles', stats: 'comboTrainerPassStats', level: 'comboTrainerPassLevel' };
+const ptLoad = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const ptSave = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let PT_ROLE = Object.assign({}, PT_DEF_ROLE, ptLoad(PT_KEYS.roles, {}));
+let PT_STATS = ptLoad(PT_KEYS.stats, {});
+const PT_ST = { auto: ptLoad(PT_KEYS.level, {}).auto || 'normal', autoStreak: 0, autoMiss: 0, note: '', timer: null, id: 0, last: [] };
+let LIVEPT = { x: false, l1: false };
+{ const lv = ptLoad(PT_KEYS.level, {}).sel; if (lv && $('ptLevel').querySelector(`option[value="${lv}"]`)) $('ptLevel').value = lv; }
+const detPT = makePassDetector({ getCue: () => (combo === 'pt' ? target : null) });
+
+RULES.pt = `<b>Pass or one-two — why (from the game code):</b><br>
+  • <b>L1 + pass = the one-two.</b> The moment the ball leaves his foot, your passer gets a run <b>20 m straight up the pitch</b> (proven).<br>
+  • <b>L1 doesn't make the pass worse.</b> On PC it's the same kick, the same receiver, the same aim and power — L1 only books the run (proven).<br>
+  • So: <b>attackers pass and run</b> (L1 + ✕). <b>Defenders just pass and stay</b> (✕) — a centre-back running 20 m forward leaves a hole behind him.<br>
+  <b>How the game reads L1</b> (proven, its pad code run in the emulator): L1 must be <b>down at some moment while ✕ is down</b>.
+  L1 first, then ✕ = the safe way. A quick L1 tap while you still hold ✕ also counts.
+  L1 after you let go of ✕, or L1 let go before ✕ goes down = <b>no run</b>.<br>
+  <span class="how">Not proven: L1 that only comes after the pass bar filled (holding ✕ ~0.32 s — the game sends the pass then). This drill counts it as late.
+  On the iPhone screen, "L1 + ✕" is one button (both go down together — the game takes that too).</span>`;
+Object.assign(NAMES, { PT_DEF_L1: 'L1 on a defender', PT_NO_L1: 'No L1 on an attacker (no run)', PT_L1_LATE: 'L1 too late', PT_SLOW: 'Too slow',
+  PT_OTHER: 'Wrong button', PT_EARLY: 'Pressed before the name' });
+Object.assign(CUES, { PT_DEF_L1: 'Defender: thumb off L1 — ✕ only.', PT_NO_L1: 'Attacker: L1 down first, then ✕.', PT_L1_LATE: 'L1 first, then ✕ — never after.',
+  PT_SLOW: 'Decide on the name at once: back line = ✕.', PT_OTHER: 'Only ✕ and L1.', PT_EARLY: 'Wait for the name.' });
+COMBO_NAME.pt = 'Pass or one-two';
+
+function ptLevelKey() {   // the speed level for the next name
+  if (SESSION && SESSION.combo === 'pt' && SESSION.ph && !SESSION.rest) {
+    if (learn) return 'learn';
+    const lim = SESSION.ph.ladder ? SESSION.ph.ladder[SESSION.stage] : (SESSION.ph.limit || 800);
+    return PT_ORDER.find(k => PT_LEVELS[k].limit === lim) || 'fast';
+  }
+  const v = $('ptLevel').value; return v === 'auto' ? PT_ST.auto : v;
+}
+function ptPick() {   // defender or attacker 50/50 (no guessing by odds), then a name from that side, ×2 names twice as often
+  const roles = ['pass', 'l1'].filter(r => PT_POS.some(p => PT_ROLE[p] === r));
+  const role = roles[Math.floor(Math.random() * roles.length)];
+  const pool = PT_POS.filter(p => PT_ROLE[p] === role).flatMap(p => Array(PT_WEIGHT[p] || 1).fill(p));
+  let n, tries = 0;
+  do { n = pool[Math.floor(Math.random() * pool.length)]; } while (++tries < 20 && PT_ST.last[0] === n && PT_ST.last[1] === n);   // never 3 times in a row
+  PT_ST.last = [n].concat(PT_ST.last).slice(0, 2);
+  return { name: n, role };
+}
+function newTargetPT() {
+  clearTimeout(PT_ST.timer); target = null;
+  $('ptCard').style.display = (SESSION && SESSION.ph && !SESSION.ph.steps) ? 'none' : '';   // tests / faded blocks: from memory
+  const L = PT_LEVELS[ptLevelKey()];
+  $('prompt').innerHTML = `<span class="ptName" style="color:var(--dim)">· · ·</span><small>${L.name}${L.limit ? ` — ${L.limit / 1000} s to answer` : ' — no time limit'} · watch for the name</small>`;
+  PT_ST.timer = setTimeout(ptShow, 600 + Math.random() * 900);   // random gap: no rhythm to guess
+}
+function ptShow() {
+  PT_ST.timer = null;
+  if (combo !== 'pt' || target || (SESSION && (SESSION.rest || !SESSION.ph))) return;
+  const lv = ptLevelKey(), pk = ptPick();
+  target = { id: ++PT_ST.id, name: pk.name, role: pk.role, t0: performance.now(), limit: PT_LEVELS[lv].limit, level: lv };
+  $('prompt').innerHTML = `<span class="ptName">${pk.name}</span><small>✕ = pass · L1 + ✕ = one-two${target.limit ? ` · ${target.limit / 1000} s` : ''}</small>`;
+}
+function ptRecord(r) {
+  clearTimeout(PT_ST.timer); PT_ST.timer = null; PT_ST.note = '';
+  const lv = r.cue ? r.cue.level : ptLevelKey();
+  const L = PT_STATS[lv] = PT_STATS[lv] || { n: 0, ok: 0, streak: 0, best: 0, rtSum: 0, rtN: 0 };
+  L.n++;
+  if (r.ok) { L.ok++; L.streak++; L.best = Math.max(L.best, L.streak); if (r.rt != null) { L.rtSum += r.rt; L.rtN++; } } else L.streak = 0;
+  ptSave(PT_KEYS.stats, PT_STATS);
+  if (!SESSION && $('ptLevel').value === 'auto') {   // auto: one level faster after 10 right in a row, one back after 3 wrong in a row
+    if (r.ok) { PT_ST.autoStreak++; PT_ST.autoMiss = 0; } else { PT_ST.autoStreak = 0; PT_ST.autoMiss++; }
+    const i = PT_ORDER.indexOf(PT_ST.auto);
+    if (PT_ST.autoStreak >= 10 && i < PT_ORDER.length - 1) { PT_ST.auto = PT_ORDER[i + 1]; PT_ST.autoStreak = 0; PT_ST.note = `⬆ 10 right in a row — up to ${PT_LEVELS[PT_ST.auto].name} (${PT_LEVELS[PT_ST.auto].limit / 1000} s).`; }
+    else if (PT_ST.autoMiss >= 3 && i > 1) { PT_ST.auto = PT_ORDER[i - 1]; PT_ST.autoMiss = 0; PT_ST.note = `⬇ 3 wrong in a row — back to ${PT_LEVELS[PT_ST.auto].name} (${PT_LEVELS[PT_ST.auto].limit / 1000} s).`; }
+    ptSave(PT_KEYS.level, { sel: 'auto', auto: PT_ST.auto });
+  }
+}
+function ptNums(r) {
+  const L = r.cue ? PT_LEVELS[r.cue.level] : null;
+  return (r.rt != null ? `reaction: <b>${Math.round(r.rt)} ms</b>` : 'reaction: —') +
+    (L ? ` · ${L.name}${L.limit ? ` (limit ${L.limit} ms)` : ' (no limit)'}` : '') +
+    (r.name ? ` · ${r.name} = ${r.role === 'l1' ? 'L1 + ✕' : '✕'}` : '') +
+    (PT_ST.note ? `<div class="warn" style="margin-top:4px">${PT_ST.note}</div>` : '');
+}
+function explainPT(r) {
+  const nm = r.name ? `<b>${r.name}</b>` : 'This player', ans = r.role === 'l1' ? 'L1 + ✕' : '✕';
+  switch (r.code) {
+    case 'PT_OK': return ['✅ Right', 'ok', r.role === 'l1'
+      ? `${nm} attacks → <b>L1 + ✕</b>: the one-two. He runs 20 m up the pitch the moment the ball leaves his foot.` +
+        (r.how === 'during' ? `<br><span class="warn">L1 came ${Math.round(r.addMs)} ms after ✕ went down. The game still takes it (L1 down while ✕ is held counts), but L1 first, then ✕ is the safe habit.</span>` : '')
+      : `${nm} defends → plain <b>✕</b>. He passes and stays in his place.`];
+    case 'PT_DEF_L1': return ['❌ Wrong — L1 on a defender', 'bad', `${nm} is a defender. With L1 he would run 20 m forward after the pass and leave a hole behind him. Defender = <b>✕ alone</b>, no L1 at all.`];
+    case 'PT_NO_L1': return ['❌ Wrong — no run booked', 'bad', `${nm} is an attacker. ✕ without L1 is a plain pass: he stands still. Attacker = <b>hold L1, then ✕</b>.` +
+      (r.l1Off ? ' You let go of L1 before ✕ went down — L1 must still be down while ✕ is down.' : r.after === 'bar' ? ' (You held ✕ until the bar filled: the pass went then, without L1.)' : '')];
+    case 'PT_L1_LATE': return ['❌ Wrong — L1 too late', 'bad', r.after === 'bar'
+      ? `You held ✕ past the full bar (~0.32 s), when the game sends the pass, and L1 only came after that. Not proven either way, so this drill counts it as late. <b>L1 first, then ✕.</b>`
+      : `L1 came ${r.lateMs > 0 ? Math.round(r.lateMs) + ' ms after' : 'just as'} you let go of ✕. The pass was already sent, and the game ignores L1 then (proven). L1 must be down while ✕ is down — <b>L1 first, then ✕</b>.`];
+    case 'PT_SLOW': return ['❌ Wrong — too slow', 'bad', (r.booked ? `Right buttons, but the answer came at ${Math.round(r.rt)} ms — the limit is ${r.limit} ms.`
+      : `No answer within ${r.limit} ms.` + (r.l1Only ? ' L1 was down, but ✕ never came.' : '')) + ` ${nm} = ${ans}.`];
+    case 'PT_OTHER': return ['❌ Wrong — wrong button', 'bad', `You pressed <b>${r.btn}</b>. Answer only with ✕ (defender) or L1 + ✕ (attacker).` +
+      (r.btn === 'R1' ? ' (R1 pressed with a pass in a match gives the slower "stunning" pass.)' : '') + ` ${nm} = ${ans}.`];
+    case 'PT_EARLY': return ['❌ Wrong — too early', 'bad', `You pressed ${r.btn} before the name showed. Wait for the name, then answer — no guessing on the rhythm.`];
+  }
+  return ['?', '', ''];
+}
+function ptStatsHtml() {
+  const rows = PT_ORDER.map(k => { const L = PT_STATS[k], nm = PT_LEVELS[k].name + (PT_LEVELS[k].limit ? ` ${PT_LEVELS[k].limit / 1000} s` : '');
+    if (!L || !L.n) return `<tr><td>${nm}</td><td>—</td><td>—</td><td>—</td></tr>`;
+    return `<tr><td>${nm}</td><td>${L.ok}/${L.n} (${Math.round(L.ok / L.n * 100)}%)</td><td>${L.streak} / ${L.best}</td><td>${L.rtN ? Math.round(L.rtSum / L.rtN) + ' ms' : '—'}</td></tr>`; }).join('');
+  return `<div style="margin-top:10px"><b>Per speed level (saved)</b></div><table><tr class="how"><td>Level</td><td>Right</td><td>Streak / best</td><td>Avg reaction (right)</td></tr>${rows}</table>` +
+    `<button id="ptClear" style="margin-top:6px;font-size:12px">Clear saved level numbers</button>`;
+}
+$('stats').addEventListener('click', e => { if (e.target.id === 'ptClear') { PT_STATS = {}; ptSave(PT_KEYS.stats, PT_STATS); renderStats(); } });
+function renderPTCard() {
+  const chips = PT_POS.map(p => `<button class="ptChip ${PT_ROLE[p]}" data-pos="${p}" title="Tap to switch between ✕ and L1 + ✕">${p}${PT_WEIGHT[p] ? ' ×' + PT_WEIGHT[p] : ''}<br><small>${PT_ROLE[p] === 'l1' ? 'L1 + ✕' : '✕'}</small></button>`).join('');
+  $('ptCard').innerHTML = `<b>Who gets L1?</b> <span class="how">Tap a position to switch it. Saved.</span><div style="margin-top:6px">${chips}</div>` +
+    `<div class="row" style="margin-top:6px"><button id="ptDefaults" style="font-size:12px">Back to defaults</button><span class="how">×2 = comes up twice as often</span></div>`;
+}
+$('ptCard').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'ptDefaults') PT_ROLE = Object.assign({}, PT_DEF_ROLE);
+  else if (b.dataset.pos) PT_ROLE[b.dataset.pos] = PT_ROLE[b.dataset.pos] === 'l1' ? 'pass' : 'l1';
+  else return;
+  ptSave(PT_KEYS.roles, PT_ROLE); renderPTCard();
+});
+function renderStepsPT() {
+  const lv = target ? PT_LEVELS[target.level] : PT_LEVELS[ptLevelKey()];
+  let bar = '';
+  if (target && target.limit) { const left = Math.max(0, 1 - (performance.now() - target.t0) / target.limit);
+    bar = `<div style="height:8px;border-radius:4px;background:var(--line);margin:8px 0"><div style="height:8px;border-radius:4px;width:${Math.round(left * 100)}%;background:${left < 0.3 ? 'var(--bad)' : 'var(--warn)'}"></div></div>`; }
+  $('steps').innerHTML = '<b>Answer</b>' +
+    `<div style="padding:4px 0;font-size:15px">Defender → <span class="ptKey" style="border-color:var(--ls);color:var(--ls)">✕</span>alone</div>` +
+    `<div style="padding:4px 0;font-size:15px">Attacker → <span class="ptKey">L1</span>down first, then <span class="ptKey" style="border-color:var(--ls);color:var(--ls)">✕</span></div>` +
+    bar + `<div class="how">Level: <b>${lv.name}</b>${lv.limit ? ` — ${lv.limit} ms to answer` : ' — no time limit'}${$('ptLevel').value === 'auto' && !SESSION ? ` · auto: ${PT_ST.autoStreak} / 10 right in a row` : ''}</div>` +
+    `<div class="how" style="margin-top:6px">Live: <span class="ptKey${LIVEPT.l1 ? ' on' : ''}">L1</span><span class="ptKey${LIVEPT.x ? ' on' : ''}">✕</span></div>`;
+}
+function drawTimelinePT(g, view, X, Y, W, H) {
+  const cue = frozen ? frozen.r.cue : target;
+  if (cue) {
+    if (cue.limit) { g.fillStyle = 'rgba(255,210,74,0.08)'; g.fillRect(X(cue.t0), 0, X(cue.t0 + cue.limit) - X(cue.t0), H); }
+    g.strokeStyle = '#ffd24a'; g.beginPath(); g.moveTo(X(cue.t0), 0); g.lineTo(X(cue.t0), H); g.stroke(); g.fillStyle = '#ffd24a'; g.fillText(cue.name + ' shown', X(cue.t0) + 3, 12);
+  }
+  if (frozen) { const c = frozen.r.ok ? '#3ccf7a' : '#ff5a5a'; g.strokeStyle = c; g.beginPath(); g.moveTo(X(frozen.r.t), 0); g.lineTo(X(frozen.r.t), H); g.stroke(); g.fillStyle = c; g.fillText(frozen.r.ok ? 'right' : 'wrong', X(frozen.r.t) + 3, 26); }
+  [['l1', '#ff9a3c', 0.5, 'L1'], ['x', '#4aa3ff', 0.85, '✕']].forEach(([k, col, hi, lab]) => {
+    g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
+    view.forEach((s, i) => { const x = X(s.t), y = Y((s[k] || 0) * hi); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    g.fillStyle = col; g.fillText(lab, 4, Y(hi) - 4); });
+}
+function buildPhasesPT(hist) {
+  const P = [];
+  if (hist.length) P.push({ id: 'ret', title: 'Retention check — Fast (0.8 s), cold', fb: 'none', steps: false, learn: false, limit: 800, need: 5,
+    why: 'Cold, no warm-up, no help — you still see Right/Wrong and your time each rep. It shows what stayed from last time.' });
+  P.push({ id: 'learn', title: 'Learn the names — no time limit', fb: 'full', steps: true, learn: true, streak: 8, cap: 30,
+    why: 'No clock: read the name, think "back line or attack?", then answer. Defender = ✕ alone, attacker = L1 down first, then ✕. Goal: 8 right in a row.' });
+  P.push({ id: 'ladder', title: 'Speed up: 1.2 s → 0.8 s → 0.6 s', fb: 'full', steps: true, learn: false, ladder: [1200, 800, 600], cap: 45,
+    why: 'The time limit only gets shorter when you get 4 of the last 5 right, and longer again after 3 misses in a row — speed never breaks the right answer.' });
+  P.push({ id: 'rest', title: 'Rest', secs: 15, why: 'Shake out your thumbs.' });
+  P.push({ id: 'random', title: 'Mixed names at Fast (0.8 s) — short feedback', fb: 'faded', steps: false, learn: false, limit: 800, need: 20,
+    why: 'No position list on screen: recall who gets L1 yourself. Right/Wrong, your time and one tip.' });
+  P.push({ id: 'clinic', title: 'Fix your top mistake', fb: 'full', steps: true, learn: true, limit: 800, need: 10, cond: true,
+    why: 'Your most frequent mistake gets 5 reps with no clock, then 5 at 0.8 s.' });
+  P.push({ id: 'rest', title: 'Rest', secs: 15, why: 'Last rest before the test.' });
+  P.push({ id: 'test', title: 'Final test — 10 names at Fast (0.8 s), no help', fb: 'none', steps: false, learn: false, limit: 800, need: 10,
+    why: 'No hints — only Right/Wrong and your time: your real level today. Next time the retention check compares with this.' });
+  return P;
+}
+function setComboPT(on) {
+  document.body.classList.toggle('ptmode', on);
+  $('ptOpts').style.display = on ? 'inline-flex' : 'none';
+  $('ptCard').style.display = on ? '' : 'none';
+  $('sticksCard').style.display = $('pic').style.display = on ? 'none' : '';
+  document.querySelectorAll('#banner .bst').forEach(e => e.style.display = on ? 'none' : '');
+  $('mode').style.display = $('learn').style.display = on ? 'none' : '';
+  if (!on) { clearTimeout(PT_ST.timer); PT_ST.timer = null; return; }
+  $('stOpts').style.display = 'none';
+  renderPTCard();
+  $('tlLegend').innerHTML = '<span style="color:var(--rs)">■</span> L1 &nbsp; <span style="color:var(--ls)">■</span> ✕ &nbsp; <span style="color:var(--warn)">|</span> name shown &nbsp; shaded = time to answer';
+  $('result').innerHTML = '<div class="head">Pass or one-two</div><div class="why">A position flashes up: defender → ✕ alone, attacker → L1 + ✕. Right/Wrong and your reaction time show here.</div>';
+  document.title = 'Combo Trainer — Pass or One-Two';
+}
+$('ptLevel').onchange = () => { PT_ST.autoStreak = 0; PT_ST.autoMiss = 0; ptSave(PT_KEYS.level, { sel: $('ptLevel').value, auto: PT_ST.auto }); if (combo === 'pt') newTarget(); };
+document.querySelectorAll('#tpt .tptb').forEach(el => {   // the two big screen buttons: work like the other touch buttons
+  const k = el.dataset.b, ids = new Set();
+  const sync = () => { TOUCH.b[k] = ids.size > 0; el.classList.toggle('on', TOUCH.b[k]); };
+  el.addEventListener('pointerdown', e => { ids.add(e.pointerId); try { el.releasePointerCapture(e.pointerId); } catch (_) {} sync(); e.preventDefault(); });
+  const off = e => { ids.delete(e.pointerId); sync(); };
+  el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
+});
+$('tpt').addEventListener('contextmenu', e => e.preventDefault());
 renderStats();
 loop();
 </script>
