@@ -2490,5 +2490,19 @@ const _setComboSpd = setCombo;
 setCombo = function (c) { if (SPD) spdEnd(true); _setComboSpd(c); $('spdOpts').style.display = (c === 'pt' || c === 'tb') ? 'none' : ''; };
 $('spdOpts').style.display = (combo === 'pt' || combo === 'tb') ? 'none' : '';
 </script>
+<script>
+// Test: 10 reps — on/off toggle with a visible state (2026-12-14)
+$('test').onclick = () => {
+  if (test) { test = null; $('result').insertAdjacentHTML('beforeend', '<div class="head warn">Test stopped.</div>'); }
+  else { test = { done: 0, score: 0 }; $('result').innerHTML = '<div class="head">Test started: your next 10 reps count. Tap the button again to stop.</div>'; }
+  testBtnSync();
+};
+function testBtnSync() {
+  const b = $('test');
+  if (test) { b.textContent = `⏹ Test on: ${test.done} / 10 · ${test.score} right`; b.style.borderColor = 'var(--ok)'; b.style.color = 'var(--ok)'; b.style.background = 'rgba(60,207,122,0.15)'; }
+  else { b.textContent = 'Test: 10 reps'; b.style.borderColor = ''; b.style.color = ''; b.style.background = ''; }
+}
+setInterval(testBtnSync, 150);
+</script>
 </body>
 </html>
