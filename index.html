@@ -2293,7 +2293,7 @@ function renderStepsPT() {
     `<div style="padding:4px 0;font-size:15px">Attacker → <span class="ptKey">L1</span>down first, then <span class="ptKey" style="border-color:var(--ls);color:var(--ls)">✕</span></div>` +
     (thru ? `<div style="padding:4px 0;font-size:15px">△ card, he was the <b>last L1 passer</b> → <b>stick let go</b> + ${tri}</div>` +
       `<div style="padding:4px 0;font-size:15px">△ card, he <b>ran earlier</b> (or a plain ✕ came since) → <b>stick toward him</b>, only him within 45° + ${tri}</div>` : '') +
-    bar + `<div class="how">Level: <b>${lv.name}</b>${lv.limit ? ` — ${lv.limit} ms to answer` : ' — no time limit'}${$('ptLevel').value === 'auto' && !SESSION ? ` · auto: ${PT_ST.autoStreak} / 10 right in a row` : ''}` +
+    `<div class="how">Level: <b>${lv.name}</b>${lv.limit ? ` — ${lv.limit} ms to answer` : ' — no time limit'}${$('ptLevel').value === 'auto' && !SESSION ? ` · auto: ${PT_ST.autoStreak} / 10 right in a row` : ''}` +
     `${thru ? ' · a △ card every 3–5 pass cards' : ' · through balls off'}</div>` +
     `<div class="how" style="margin-top:6px">Live: <span class="ptKey${LIVEPT.l1 ? ' on' : ''}">L1</span><span class="ptKey${LIVEPT.x ? ' on' : ''}">✕</span>` +
     (thru ? `${tri} stick <b>${m}%</b> (${st})` : '') + `</div>`;
@@ -2402,8 +2402,8 @@ const SPD_MUL = { easy: 1.45, medium: 1, hard: 0.75 };
 const SPD_LBL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 NAMES.SPD_SLOW = 'Too slow — window closed (speed test)'; NAMES.SPD_EARLY = 'Done before the countdown ended (speed test)';
 const spdOv = document.createElement('div');
-spdOv.style.cssText = 'text-align:center;display:none;font-weight:800;margin:6px auto 2px;pointer-events:none'; spdOv.dataset.v3 = '1';
-spdOv.innerHTML = '<div id="spdBig" style="font-size:44px;line-height:1;min-height:44px"></div><div style="width:min(520px,90vw);height:14px;border:1px solid #ffd23c;border-radius:6px;margin:8px auto 0;overflow:hidden"><div id="spdBar" style="height:100%;width:100%;background:#ffd23c"></div></div><div id="spdSub" style="font-size:15px;color:#ddd;margin-top:6px"></div>';
+spdOv.style.cssText = 'display:none;align-items:center;justify-content:center;gap:10px;font-weight:800;margin:3px auto;pointer-events:none;height:24px'; spdOv.dataset.v3 = '1';
+spdOv.innerHTML = '<div id="spdBig" style="font-size:20px;line-height:1;min-width:14px;text-align:center"></div><div style="width:min(420px,60vw);height:8px;border:1px solid #ffd23c;border-radius:5px;overflow:hidden"><div id="spdBar" style="height:100%;width:100%;background:#ffd23c"></div></div><div id="spdSub" style="font-size:12px;color:#bbb;font-weight:600"></div>';
 (document.getElementById('banner') ? document.getElementById('banner').before(spdOv) : document.body.appendChild(spdOv));
 function spdWin(c, lvl) { return Math.round((SPD_BASE[c] || 1000) * SPD_MUL[lvl]); }
 function spdLine() { return SPD ? `<div class="nums">⚡ Speed test · ${SPD_LBL[SPD.lvl]} · round ${SPD.round} / ${SPD.n} · ${SPD.ok} right · window ${SPD.win} ms</div>` : ''; }
@@ -2419,7 +2419,7 @@ function spdStart() {
   $('result').innerHTML = `<div class="head">⚡ Speed test: ${SPD.n} rounds · ${SPD_LBL[lvl]} · window ${SPD.win} ms</div><div class="why">Watch the target. The direction stays <b>hidden</b> during <b>3 · 2 · 1</b>. When the countdown ends it shows: run that way and do the move — it must be <b>done</b> before the yellow bar runs out. Done before the countdown ends = wrong.</div>`;
   newTarget(); spdNext();
 }
-function spdNext() { SPD.round++; SPD.phase = 'count'; SPD.go = performance.now() + 3000; spdOv.style.display = 'block'; }
+function spdNext() { SPD.round++; SPD.phase = 'count'; SPD.go = performance.now() + 3000; spdOv.style.display = 'flex'; }
 function spdTick(now) {
   if (!SPD) return;
   const big = document.getElementById('spdBig'), bar = document.getElementById('spdBar'), sub = document.getElementById('spdSub');
@@ -2503,6 +2503,21 @@ function testBtnSync() {
   else { b.textContent = 'Test: 10 reps'; b.style.borderColor = ''; b.style.color = ''; b.style.background = ''; }
 }
 setInterval(testBtnSync, 150);
+</script>
+<script>
+// Pass or one-two: the time-to-answer bar sits above the panel (same compact style as the speed test)
+const ptBarOv = document.createElement('div');
+ptBarOv.style.cssText = 'display:none;align-items:center;justify-content:center;gap:10px;margin:3px auto;height:24px;pointer-events:none';
+ptBarOv.innerHTML = '<div style="width:min(420px,60vw);height:8px;border:1px solid var(--warn);border-radius:5px;overflow:hidden"><div id="ptBarFill" style="height:100%;width:100%;background:var(--warn)"></div></div><div id="ptBarTxt" style="font-size:12px;color:#bbb;font-weight:600;min-width:52px"></div>';
+(document.getElementById('banner') ? document.getElementById('banner').before(ptBarOv) : document.body.appendChild(ptBarOv));
+setInterval(() => {
+  const on = combo === 'pt' && target && target.limit;
+  ptBarOv.style.display = on ? 'flex' : 'none';
+  if (!on) return;
+  const used = performance.now() - target.t0, left = Math.max(0, 1 - used / target.limit);
+  const f = document.getElementById('ptBarFill'); f.style.width = Math.round(left * 100) + '%'; f.style.background = left < 0.3 ? 'var(--bad)' : 'var(--warn)';
+  document.getElementById('ptBarTxt').textContent = (Math.max(0, target.limit - used) / 1000).toFixed(1) + ' s';
+}, 40);
 </script>
 </body>
 </html>
