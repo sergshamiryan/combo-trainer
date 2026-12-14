@@ -337,7 +337,7 @@ function makeDetector(opts) {
     const onT = want === null || Math.abs(sdiff(la, want)) <= DT.RUN_TOL;
     if (lm >= RIM.LINE) R.dir = la;
     const bad = (code, why) => { const low = R.E ? R.E.low : (R.st === 'neu' ? R.low : lm);
-      return result({ ok: false, code, rim: true, rimWhy: why, lsMin: low, rimLow: low, rimDir: R.dir, want, tRim: s.t }, s.t); };
+      return result({ ok: false, code, rim: true, rimWhy: why, lsMin: low, rimLow: low, rimDir: R.dir, want, tRim: s.t, rimOnMs: R.E ? R.E.onMs : (R.st === 'neu' ? R.neuOn : null) }, s.t); };
     if (R.st === 'wait') {   // from rest / after a mistake: the rule starts once he is on the rim toward the arrow
       R.ok = false;
       if (lm >= RIM.LINE && onT && !hold) { R.st = 'on'; R.runT = s.t; }   // right after a mistake too: he may carry on at once
@@ -369,12 +369,12 @@ function makeDetector(opts) {
       if (R.ok && rsUp) R.st = 'rel';   // flick with the stick still out: the normal checks grade it
       return null;
     }
-    if (!R.E) R.E = { t0: s.t, low: lm, ok: R.ok };
+    if (!R.E) R.E = { t0: s.t, low: lm, ok: R.ok, onMs: R.runT != null ? s.t - R.runT : null }; /*rimmsg*/
     const E = R.E; E.low = Math.min(E.low, lm);
     if (lm < DT.NEU) {
       R.E = null;
       if (E.ok) { R.st = 'rel'; if (S.state === 'idle') { S.ph = 'ran'; S.phT = null; } return null; }   // the allowed let-go
-      R.st = 'neu'; R.neuT = s.t; R.neuT0 = E.t0; R.low = E.low;
+      R.st = 'neu'; R.neuT = s.t; R.neuT0 = E.t0; R.low = E.low; R.neuOn = E.onMs;
       if (hold) return bad('RIM_LEFT', 'shot');   // Shoot / R1+R2 time: the stick stays on the rim, no let-go at all
       return null;
     }
@@ -2654,7 +2654,12 @@ explainRaw = function (r) {
                 post: `After the double touch the left stick didn't get back to the rim (only ${pc(r.rimLow)}). Push it fully out and keep it there while you turn it to the next arrow.` }[r.rimWhy] || '';
     return ['❌ Left stick left the rim', 'bad', t];
   }
-  if (r.code === 'RIM_EARLY') return ['❌ Went neutral before the run', 'bad', `You let go ${r.rimDir != null ? `pointing to <b>${clockH(r.rimDir)}</b>` : ''} before you had run to <b>${to}</b> on the rim. Turn the stick round on the rim to the arrow, run that way a moment (~0.15 s), then let go → flick → push.`];
+  if (r.code === 'RIM_EARLY') {
+    const off = r.rimDir != null && r.want != null ? Math.round(Math.abs(sdiff(r.rimDir, r.want))) : null;
+    if (off != null && off > DT.RUN_TOL) return ['❌ Not on the arrow when you let go', 'bad', `You let go pointing to <b>${clockH(r.rimDir)}</b> — <b>${off}°</b> off the arrow <b>${to}</b>. The run only counts within ${DT.RUN_TOL}° of the arrow, so you hadn't run to ${to} yet. Roll a little further round the rim, then let go → flick → push.`];
+    if (r.rimOnMs != null) return ['❌ Let go too soon after reaching the arrow', 'bad', `You were on the arrow <b>${to}</b> only <b>${Math.round(r.rimOnMs)} ms</b> before letting go. Run on it about <b>${DT.RIM.RUN_MS} ms</b> first (in a match he needs that moment to turn his body that way), then let go → flick → push.`];
+    return ['❌ Went neutral before the run', 'bad', `You let go ${r.rimDir != null ? `pointing to <b>${clockH(r.rimDir)}</b>` : ''} before you had run to <b>${to}</b> on the rim. Turn the stick round on the rim to the arrow, run that way a moment (~0.15 s), then let go → flick → push.`];
+  }
   return _explainRawRim(r);
 };
 const _newTargetRim = newTarget;
