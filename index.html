@@ -385,7 +385,7 @@ function makeDetector(opts) {
     if (s.t - E.t0 > (E.ok ? (L ? RIM.HOLD_LEARN : RIM.HOLD) : RIM.GRACE)) return bad('RIM_LEFT', 'half');
     return null;
   }
-  function result(r, t) { S.state = 'idle'; S.armed = null; S.pend = null; S.cooldown = true; S.ph = 'pre'; S.phT = null; if (!r.ok) S.quietUntil = t + 500; r.t = t; if (S.rim) rimAfter(r, t); return r; }
+  function result(r, t) { S.state = 'idle'; S.armed = null; S.pend = null; S.cooldown = true; S.ph = 'pre'; S.phT = null; S.relRunDir = null; /*relfix*/ if (!r.ok) S.quietUntil = t + 500; r.t = t; if (S.rim) rimAfter(r, t); return r; }
 
   function step(s) { // s = {t, lx, ly, rx, ry}; returns a result object or null
     const lm = mag(s.lx, s.ly), rm = mag(s.rx, s.ry), la = ang(s.lx, s.ly), ra = ang(s.rx, s.ry);
