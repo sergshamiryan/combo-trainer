@@ -407,7 +407,10 @@ function makeDetector(opts) {
     if (S.state === 'idle') {
       // order check: after the run and the let-go, pushing the LEFT stick again (instead of the right-stick flick) is a mixed-up input
       if (S.ph === 'pre') { if (lm < DT.NEU) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 300) { S.ph = 'ready'; S.phT = null; } } else S.phT = null; }
-      else if (S.ph === 'ready') { if (lm >= 0.6) { if (S.phT === null) S.phT = s.t; if (s.t - S.phT >= 150) { S.ph = 'ran'; S.phT = null;
+      else if (S.ph === 'ready') { if (lm >= 0.6) { const tg0 = opts.getTarget ? opts.getTarget() : null; /*rollfix*/
+        if (rimOn() && tg0 && tg0.facing != null && Math.abs(sdiff(la, tg0.facing)) > DT.RUN_TOL) S.phT = null;   // rim: still rolling to the arrow
+        else { if (S.phT === null) S.phT = s.t; }
+        if (S.phT !== null && s.t - S.phT >= 150) { S.ph = 'ran'; S.phT = null;
         // step 1 wrong: ran the other way than asked → the rep ends at once
         const tg = opts.getTarget ? opts.getTarget() : null;
         if (tg && tg.facing != null && Math.abs(sdiff(la, tg.facing)) > DT.RUN_TOL) { const r = result({ ok: false, code: 'RUN_DIR', runDir: la, want: tg.facing }, s.t); S.block = true; return r; }
