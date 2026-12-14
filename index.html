@@ -338,6 +338,7 @@ function makeDetector(opts) {
     if (lm >= RIM.LINE) R.dir = la;
     const bad = (code, why) => { const low = R.E ? R.E.low : (R.st === 'neu' ? R.low : lm);
       return result({ ok: false, code, rim: true, rimWhy: why, lsMin: low, rimLow: low, rimDir: R.dir, want, tRim: s.t, rimOnMs: R.E ? R.E.onMs : (R.st === 'neu' ? R.neuOn : null) }, s.t); };
+    if (rsUp && R.st === 'on' && !hold && lm >= DT.NEU) { const r = bad('RIM_NOREL', lm >= RIM.LINE ? 'rim' : 'half'); r.lsAtFlick = lm; return r; }   /*norel*/
     if (R.st === 'wait') {   // from rest / after a mistake: the rule starts once he is on the rim toward the arrow
       R.ok = false;
       if (lm >= RIM.LINE && onT && !hold) { R.st = 'on'; R.runT = s.t; }   // right after a mistake too: he may carry on at once
@@ -2639,7 +2640,8 @@ function rimShow() {
   n.style.display = rimRuleOn() ? '' : 'none';
 }
 $('rimRule').onchange = () => { try { localStorage.setItem('comboRimRule', $('rimRule').value); } catch (e) {} frozen = null; rimShow(); newTarget(); };
-NAMES.RIM_LEFT = 'Left stick left the rim'; NAMES.RIM_EARLY = 'Went neutral before the run';
+NAMES.RIM_LEFT = 'Left stick left the rim'; NAMES.RIM_EARLY = 'Went neutral before the run'; NAMES.RIM_NOREL = 'Flicked before letting go';
+CUES.RIM_NOREL = 'Left stick fully to the centre FIRST, then the right-stick flick.';
 CUES.RIM_LEFT = 'Stick on the rim all the time — turn it round, let go only right before the flick.';
 CUES.RIM_EARLY = 'Roll on the rim all the way to the arrow, THEN let go.';
 const _explainRawRim = explainRaw;
@@ -2654,6 +2656,7 @@ explainRaw = function (r) {
                 post: `After the double touch the left stick didn't get back to the rim (only ${pc(r.rimLow)}). Push it fully out and keep it there while you turn it to the next arrow.` }[r.rimWhy] || '';
     return ['❌ Left stick left the rim', 'bad', t];
   }
+  if (r.code === 'RIM_NOREL') return ['❌ Flicked before letting go', 'bad', `Your right stick flicked while the left stick was still at <b>${pc(r.lsAtFlick)}</b> — ${r.rimWhy === 'rim' ? 'still on the rim' : 'not back in the centre yet'}. Order: roll to <b>${to}</b> on the rim → let the left stick go <b>fully to the centre</b> → THEN flick the right stick → push.`];
   if (r.code === 'RIM_EARLY') {
     const off = r.rimDir != null && r.want != null ? Math.round(Math.abs(sdiff(r.rimDir, r.want))) : null;
     if (off != null && off > DT.RUN_TOL) return ['❌ Not on the arrow when you let go', 'bad', `You let go pointing to <b>${clockH(r.rimDir)}</b> — <b>${off}°</b> off the arrow <b>${to}</b>. The run only counts within ${DT.RUN_TOL}° of the arrow, so you hadn't run to ${to} yet. Roll a little further round the rim, then let go → flick → push.`];
