@@ -140,12 +140,38 @@
   .tptb[data-b="ptl1"].on { background:var(--rs); color:#000; }
   @media (max-height: 520px) and (orientation: landscape) { .tptb { height:84px; font-size:22px; } }
   @media (max-width: 520px) { .tptb { height:116px; font-size:22px; } }
+  /* ---- Through ball to a runner (△) ---- */
+  #prompt .tbRuns { display:block; font-size:18px; font-weight:600; color:var(--dim); margin-bottom:4px; }
+  #prompt .tbRuns b, #tmid .tbRuns b { color:var(--rs); }
+  #tmid .tbRuns { display:block; font-size:13px; color:var(--dim); }
+  #tmid .tbHint { display:block; font-size:14px; color:var(--warn); }
+  #prompt .tbHint { display:block; font-size:20px; color:var(--warn); margin-top:4px; }
+  #ttb { display:none; gap:12px; align-items:center; justify-content:space-between; }
+  body.tbmode { --tbh: 250px; }
+  body.tbmode #tzL, body.tbmode #tright, body.tbmode #tpt { display:none; }
+  body.tbmode #tbar { flex-wrap:wrap; align-content:center; gap:6px; }
+  body.tbmode #tmid { order:-1; flex-basis:100%; }
+  body.tbmode #ttb { display:flex; flex-basis:100%; }
+  .tdir { position:relative; width:var(--td); height:var(--td); --td:160px; flex:none; touch-action:none; border-radius:50%;
+          border:2px solid var(--line); background:rgba(74,163,255,0.04); -webkit-user-select:none; user-select:none; }
+  .tdir span { position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+               font-size:13px; font-weight:700; color:var(--dim); border:1px solid var(--line); background:var(--bg); pointer-events:none; }
+  .tdir span.on { background:var(--ls); color:#000; border-color:var(--ls); }
+  .tdir .c { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:11px; color:var(--dim); text-align:center; pointer-events:none; width:60px; }
+  .ttri { flex:1 1 0; height:130px; border-radius:16px; border:3px solid var(--ok); color:var(--ok); background:rgba(60,207,122,0.08);
+          display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:800; font-size:44px; touch-action:none;
+          -webkit-user-select:none; user-select:none; }
+  .ttri small { font-size:13px; font-weight:600; opacity:.85; }
+  .ttri.on { background:var(--ok); color:#000; }
+  #tbMap { width:100%; height:auto; display:block; margin-top:6px; }
+  @media (max-height: 520px) and (orientation: landscape) { body.tbmode { --tbh: 196px; } .tdir { --td:128px; } .ttri { height:96px; } }
+  @media (max-width: 520px) { body.tbmode { --tbh: 262px; } .tdir { --td:150px; } .ttri { height:120px; font-size:38px; } }
 </style>
 </head>
 <body>
 <header>
   <h1>🎮 Combo Trainer</h1>
-  <select id="combo"><option value="dt">Double touch</option><option value="st">Sharp touch (double-tap Dash)</option><option value="tc">Double touch cancel (DT → shoot → cancel)</option><option value="ts">Tess cancel (both sticks same side → shoot → cancel)</option><option value="sc">Shot cancel turn (shoot → cancel to a new direction)</option><option value="rl">Left stick release (is it really centred?)</option><option value="pt">Pass or one-two (✕ or L1 + ✕ by position)</option></select>
+  <select id="combo"><option value="dt">Double touch</option><option value="st">Sharp touch (double-tap Dash)</option><option value="tc">Double touch cancel (DT → shoot → cancel)</option><option value="ts">Tess cancel (both sticks same side → shoot → cancel)</option><option value="sc">Shot cancel turn (shoot → cancel to a new direction)</option><option value="rl">Left stick release (is it really centred?)</option><option value="pt">Pass or one-two (✕ or L1 + ✕ by position)</option><option value="tb">Through ball to a runner (△: stick let go or aimed)</option></select>
   <select id="mode" title="Directions">
     <option value="prompt">Directions: prompted</option>
     <option value="free">Directions: free (any)</option>
@@ -166,6 +192,10 @@
   </span>
   <span id="ptOpts" class="row" style="gap:6px;display:none">
     <select id="ptLevel" title="How long you get to answer"><option value="learn">Learn: no time limit</option><option value="normal">Normal: 1.2 s</option><option value="fast">Fast: 0.8 s</option><option value="vfast">Very fast: 0.6 s</option><option value="auto">Auto: faster after 10 right in a row</option></select>
+  </span>
+  <span id="tbOpts" class="row" style="gap:6px;display:none">
+    <select id="tbLevel" title="How long you get to answer"><option value="learn">Learn: no time limit, clock shown</option><option value="normal">Normal: 1.2 s</option><option value="fast">Fast: 0.8 s</option><option value="vfast">Very fast: 0.6 s</option><option value="auto">Auto: faster after 10 right in a row</option></select>
+    <select id="tbHalf" title="Which way you attack on the Game camera"><option value="1">1st half: attacking → (3 o'clock)</option><option value="2">2nd half: attacking ← (9 o'clock)</option></select>
   </span>
   <button id="instr" style="border-color:var(--ok);color:var(--ok)">🎓 Instructed session</button>
   <button id="test">Test: 10 reps</button>
@@ -196,6 +226,7 @@
     <div class="tzone" id="tzR"><div class="tbase"></div><div class="tring" id="tringR" style="border-color:#ff9a3c"></div><div class="tknob" id="tkR" style="background:#ff9a3c"></div><div class="tlbl">Right stick</div></div>
   </div>
   <div id="tpt"><div class="tptb" data-b="ptx">✕<small>pass · defender</small></div><div class="tptb" data-b="ptl1">L1 + ✕<small>one-two · attacker</small></div></div>
+  <div id="ttb"><div class="tdir" id="tbDir"><div class="c">hold a clock<br>= stick pushed<br>none = let go</div></div><div class="ttri" data-b="tbtri">△<small>through ball</small></div></div>
 </div>
 <div id="banner">
   <canvas id="pic" width="120" height="120"></canvas>
@@ -209,6 +240,7 @@
   <div class="col">
     <div class="card" id="steps"></div>
     <div class="card" id="ptCard" style="display:none"></div>
+    <div class="card" id="tbCard" style="display:none"></div>
     <div class="card" id="sticksCard">
       <div class="sticks">
         <div class="stick"><canvas id="lsC" width="150" height="150"></canvas>Left stick <span id="lsV">0%</span></div>
@@ -839,7 +871,128 @@ function makePassDetector(opts) {
   }
   return { step, S };
 }
+// ---- Through ball to a runner (△). Proven rules (docs/thru_runner_2026-12-14.md, exe copy read + emulated): ----
+// • Stick RELEASED (the packed push is 0/7 → under ~30% stick travel): the through ball goes to the man booked by the LAST
+//   L1 pass (one field, team+0x118, overwritten by every new L1 booking), while the man who received that L1 pass is still
+//   the ball player and the runner's run is live. Earlier runners never get the automatic ball.
+// • Stick PUSHED (1/7 or more → ~31%+): no automatic target. The search goes round the stick: ±45° first (menu 2),
+//   ±65° only if nobody is in it, then all round. Up to +10° when the stick is within 25° of straight along the pitch
+//   (full +10 within 5°). A man counts if his spot a moment later OR any point of his route is in the cone.
+//   Who wins among several men in the cone = the bar's stick point + the scorer: not graded (never "Right" then).
+const THRU = { REL: 0.30, PUSH: 0.31, BAR_FULL: 315, CONE: [45, 65, 180], BONUS: 10 };
+function thruCones(stick) {   // stick angle (0 = 3 o'clock, 90 = 12) → the three search cones (half-widths, degrees)
+  const d = Math.min(Math.abs(sdiff(stick, 0)), Math.abs(sdiff(stick, 180)));
+  const b = THRU.BONUS * Math.max(0, Math.min(1, (25 - d) / 20));
+  return THRU.CONE.map(c => Math.min(180, c + b));
+}
+function thruPick(stick, mates) {   // mates: [{ name, bearings: [deg…] }] = every teammate but the passer (spot + route points)
+  const cones = thruCones(stick);
+  for (let m = 0; m < 3; m++) {
+    const inCone = mates.filter(p => p.bearings.some(b => Math.abs(sdiff(b, stick)) <= cones[m]));
+    if (inCone.length) return { mode: m, cone: cones[m], inCone: inCone.map(p => p.name) };
+  }
+  return { mode: 3, cone: 180, inCone: [] };
+}
+function thruValid(target, mates) {   // the stick angles (1° steps) that make the target the ONLY man in the active cone
+  const ok = [];
+  for (let a = 0; a < 360; a++) { const p = thruPick(a, mates); if (p.mode < 2 && p.inCone.length === 1 && p.inCone[0] === target) ok.push(a); }
+  return ok;
+}
+// His formation (screenshot 2026-12-14): 4-4-2 Quick Counter, in attack. Pitch 105 × 68 m, x = toward their goal (3 o'clock on his
+// Game camera), y = 0 near touchline (6) … 68 far touchline (12). Team's left (LB, LMF) = far touchline.
+const THRU_TEAM = [
+  { k: 'GK', pos: 'GK', nm: 'Cech', x: 6, y: 34 }, { k: 'LB', pos: 'LB', nm: 'Maldini', x: 38, y: 56 },
+  { k: 'LCB', pos: 'CB', nm: '', x: 30, y: 41 }, { k: 'RCB', pos: 'CB', nm: 'Varane', x: 30, y: 27 },
+  { k: 'RB', pos: 'RB', nm: 'Bergomi', x: 38, y: 12 }, { k: 'DMF', pos: 'DMF', nm: 'Touré', x: 48, y: 40 },
+  { k: 'CMF', pos: 'CMF', nm: 'Seedorf', x: 52, y: 28 }, { k: 'LMF', pos: 'LMF', nm: 'Ribéry', x: 66, y: 58 },
+  { k: 'RMF', pos: 'RMF', nm: 'Bale', x: 66, y: 10 }, { k: 'LCF', pos: 'CF', nm: 'Mbappé', x: 78, y: 40 },
+  { k: 'RCF', pos: 'CF', nm: 'Gullit', x: 78, y: 28 }];
+const thruName = p => p.pos + (p.nm ? ' ' + p.nm : '');
+// One rep: 2–4 men already ran with L1 + ✕ in a chain; the last L1 pass went to the ball holder. Snapshot just after he got it.
+// opts: { rnd, isRunner(pos) → bool, flip (2nd half: +180°), wantLast (true / false / undefined = 50:50) }
+function thruScene(opts) {
+  const rnd = opts.rnd || Math.random, flip = opts.flip ? 180 : 0;
+  let elig = THRU_TEAM.filter(p => p.pos !== 'GK' && opts.isRunner(p.pos));
+  if (elig.length < 2) elig = THRU_TEAM.filter(p => ['CMF', 'LMF', 'RMF', 'CF'].includes(p.pos));   // his chips allow < 2 runners: defaults
+  const holders = THRU_TEAM.filter(p => ['DMF', 'CMF', 'LMF', 'RMF', 'CF'].includes(p.pos));
+  const want = opts.wantLast === undefined ? rnd() < 0.5 : opts.wantLast;   // drawn once: 50:50 last / earlier runner
+  for (let tries = 0; tries < 200; tries++) {
+    const n = Math.min(elig.length, rnd() < 0.4 ? 2 : rnd() < 0.67 ? 3 : 4);
+    const pool = elig.slice(), run = [];
+    while (run.length < n) run.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    run.sort((a, b) => (a.x + rnd() * 16) - (b.x + rnd() * 16));                 // mostly forward: deeper men pass first
+    const hs = holders.filter(p => !run.includes(p)); if (!hs.length) continue;
+    const D = hs[Math.floor(rnd() * hs.length)];
+    // runner i ran 20 m straight up the pitch from his spot (proven); the snapshot puts the last runner ~5 m in, earlier ones further
+    const mates = THRU_TEAM.filter(p => p !== D).map(p => {
+      const i = run.indexOf(p); let pts = [[p.x, p.y]];
+      if (i >= 0) { const end = Math.min(103, p.x + 20), cur = Math.min(end, p.x + 5 + 6 * (n - 1 - i)); pts = []; for (let x = cur; x <= end + 1e-9; x += 2) pts.push([Math.min(x, end), p.y]); }
+      const bearings = pts.map(([x, y]) => (Math.atan2(y - D.y, x - D.x) * 180 / Math.PI + 360 + flip) % 360);
+      return { name: thruName(p), bearings, runner: i >= 0, order: i };
+    });
+    const last = thruName(run[n - 1]), earlier = run.slice(0, n - 1).map(thruName);
+    if (want) return { runs: run.map(thruName), holder: thruName(D), last, target: last, want: 'rel', mates };
+    const cand = earlier.map(t => ({ t, ok: thruValid(t, mates) })).filter(c => c.ok.length >= 15 && c.ok.some(a => a % 30 === 0));
+    if (!cand.length) continue;
+    const c = cand[Math.floor(rnd() * cand.length)];
+    return { runs: run.map(thruName), holder: thruName(D), last, target: c.t, want: 'dir', valid: c.ok, mates,
+             bearing: mates.find(m => m.name === c.t).bearings[0] };
+  }
+  return null;
+}
+function makeThruDetector(opts) {
+  // opts.getCue(): null between reps, or { id, t0, limit (ms or null), want: 'rel' | 'dir', target, last, mates }
+  // step s = { t, lx, ly, tri (△ down), other (label of another pressed button, or null) }
+  const S = { state: 'idle', prev: null, R: null, cooldown: false, doneId: null };
+  function result(r, t) { const R = S.R; S.state = 'idle'; S.R = null; S.cooldown = true; if (R) { S.doneId = R.id; r.cue = R.cue; } r.t = t; return r; }
+  function grade(R, m, a, t) {
+    const cue = R.cue, rt = R.pT - R.t0, half = m >= THRU.REL && m < THRU.PUSH;
+    const base = { rt, m, a, limit: cue.limit };
+    let r;
+    if (half) r = { ok: false, code: 'TB_HALF' };
+    else if (cue.want === 'rel') {
+      if (m < THRU.REL) r = { ok: true, code: 'TB_OK' };
+      else { const p = thruPick(a, cue.mates); r = { ok: false, code: 'TB_PUSHED', pick: p }; }
+    } else if (m < THRU.REL) r = { ok: false, code: 'TB_RELEASED' };
+    else {
+      const p = thruPick(a, cue.mates), has = p.inCone.includes(cue.target);
+      if (p.mode < 2 && has && p.inCone.length === 1) r = { ok: true, code: 'TB_OK' };
+      else if (p.mode >= 2) r = { ok: false, code: 'TB_WIDE', pick: p };
+      else if (has) r = { ok: false, code: 'TB_CROWDED', pick: p };
+      else r = { ok: false, code: 'TB_MISS', pick: p };
+    }
+    r = Object.assign(base, r);
+    if (r.ok && cue.limit != null && rt > cue.limit) r = Object.assign(base, { ok: false, code: 'TB_SLOW', booked: true });
+    return result(r, t);
+  }
+  function step(s) {
+    const tri = !!s.tri, o = s.other || null, m = mag(s.lx || 0, s.ly || 0), a = ang(s.lx || 0, s.ly || 0);
+    const p = S.prev; S.prev = { t: s.t, tri, o };
+    if (!p) return null;
+    const tP = tri && !p.tri, tR = !tri && p.tri, oP = !!o && o !== p.o;
+    if (S.cooldown) { if (!tri && !o) S.cooldown = false; return null; }   // one result per rep: △ and the rest let go first
+    const cue = opts.getCue ? opts.getCue() : null;
+    if (!cue || cue.id === S.doneId) {
+      if (S.state === 'rep') { S.state = 'idle'; S.R = null; }
+      if (tP) return result({ ok: false, code: 'TB_EARLY', btn: '△' }, s.t);
+      return null;
+    }
+    if (S.state !== 'rep' || S.R.id !== cue.id) { S.state = 'rep'; S.R = { id: cue.id, cue, t0: cue.t0, pT: null }; }
+    const R = S.R, el = s.t - R.t0;
+    if (oP) return result({ ok: false, code: 'TB_OTHER', btn: o, rt: el }, s.t);
+    if (tP && R.pT === null) R.pT = s.t;
+    if (R.pT !== null) {
+      if (tR) return grade(R, m, a, s.t);                                       // sent when △ is let go …
+      if (s.t - R.pT >= THRU.BAR_FULL) return grade(R, m, a, s.t);              // … or when the bar is full (~0.315 s held)
+      return null;
+    }
+    if (cue.limit != null && el > cue.limit) return result({ ok: false, code: 'TB_SLOW', rt: null, limit: cue.limit }, s.t);
+    return null;
+  }
+  return { step, S };
+}
 if (typeof module !== 'undefined') module.exports = { DT, ST, TC, RL, SC, PT, makeDetector, makeSharpDetector, makeTessDetector, makeReleaseDetector, makeShotCancelDetector, makePassDetector, ang, sdiff, clock, clockH };
+if (typeof module !== 'undefined') Object.assign(module.exports, { THRU, THRU_TEAM, thruCones, thruPick, thruValid, thruScene, makeThruDetector, mag });
 </script>
 
 <script>
@@ -951,6 +1104,7 @@ function newTargetSC() {
 }
 function newTarget() {
   if (combo === 'pt') return newTargetPT();
+  if (combo === 'tb') return newTargetTB();
   if (combo === 'st') return newTargetST();
   if (combo === 'sc') return newTargetSC();
   if (combo === 'rl') return newTargetRL();
@@ -1052,6 +1206,7 @@ function renderStepsSC(lm) {
 function renderSteps(lm, rm) {
   if (SESSION && SESSION.ph && !SESSION.ph.steps) { $('steps').innerHTML = '<b>Steps</b><div class="how" style="padding:6px 0">Hidden in this phase — do it from memory.</div>'; return; }
   if (combo === 'pt') return renderStepsPT();
+  if (combo === 'tb') return renderStepsTB();
   if (combo === 'st') return renderStepsST(lm, rm);
   if (combo === 'tc' || combo === 'ts') return renderStepsTC(lm, rm);
   if (combo === 'rl') return renderStepsRL(lm);
@@ -1070,7 +1225,7 @@ function renderSteps(lm, rm) {
 }
 
 // every result is just Right or Wrong: all game-accepted results head as '✅ Right' (tips stay in the text below)
-function explain(r) { const e = explainRaw(r); if (e[1] === 'ok') e[0] = '✅ Right'; if (/^PT_/.test(r.code) && r.rt != null) e[0] += ` · ${Math.round(r.rt)} ms`; return e; }
+function explain(r) { const e = explainRaw(r); if (e[1] === 'ok') e[0] = '✅ Right'; if (/^(PT|TB)_/.test(r.code) && r.rt != null) e[0] += ` · ${Math.round(r.rt)} ms`; return e; }
 function explainRaw(r) {
   const ms = v => `${Math.round(v)} ms`, pc = v => `${Math.round(v * 100)}%`;
   switch (r.code) {
@@ -1147,6 +1302,7 @@ function explainRaw(r) {
     case 'NX_NONE': return ['❌ No next input', 'bad', `You let go, but no ${$('relVar').value === 'rs' ? 'right-stick flick' : 'Dash tap'} came within 2 s.`];
     case 'TC_NO_CANCEL': return ['❌ No cancel', 'bad', `Shoot came, but no R1+R2 after it.`];
     case 'PT_OK': case 'PT_DEF_L1': case 'PT_NO_L1': case 'PT_L1_LATE': case 'PT_SLOW': case 'PT_OTHER': case 'PT_EARLY': return explainPT(r);
+    case 'TB_OK': case 'TB_PUSHED': case 'TB_RELEASED': case 'TB_HALF': case 'TB_MISS': case 'TB_CROWDED': case 'TB_WIDE': case 'TB_SLOW': case 'TB_OTHER': case 'TB_EARLY': return explainTB(r);
     case 'ST_ONE_TAP': return ['❌ Only one tap', 'bad', `Only one Dash press came. A sharp touch is a <b>double tap</b>: tap, then tap again with the direction.`];
   }
   return ['?', '', ''];
@@ -1154,6 +1310,7 @@ function explainRaw(r) {
 
 function onResult(r) {
   if (combo === 'pt') ptRecord(r);   // per-level numbers (saved) + auto level, in and out of the Instructed session
+  if (combo === 'tb') tbRecord(r);
   if (combo === 'rl' && r.atX !== undefined && r.runDir !== undefined && (r.code === 'XC_PERFECT' || r.code === 'XC_OK' || r.code === 'XC_NOT')) CALIB.push({ at: r.atX, dir: r.runDir });
   if (SESSION) { if (SESSION.rest) return; if (sessResult(r)) return; }
   stats.n++; if (r.ok) { stats.ok++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); if (/PERFECT$/.test(r.code)) stats.perfect++; }
@@ -1168,6 +1325,7 @@ function onResult(r) {
   else if (r.gap !== undefined) nums = `flick → push: ${Math.round(r.gap)} ms · left stick lowest: ${Math.round(r.lsMin * 100)}% · right stick at push: ${Math.round(r.rsAtPush * 100)}%`;
   else if (r.lsMin !== undefined) nums = `left stick lowest: ${Math.round(r.lsMin * 100)}%`;
   if (combo === 'pt') nums = ptNums(r);
+  if (combo === 'tb') nums = tbNums(r);
   if (timer) { timer.n++; if (r.ok) timer.ok++; else timer.codes[r.code] = (timer.codes[r.code] || 0) + 1; }
   if (test) { test.done++; test.score += r.ok ? 1 : 0; }
   let testLine = test ? `<div class="nums">Test: ${test.done} / 10 · ${test.score} right · ${test.done - test.score} wrong</div>` : '';
@@ -1187,6 +1345,7 @@ function renderStats() {
   if (codes.length) rows += `<tr><td colspan="2"><b>Your mistakes</b></td></tr>` + codes.map(([c, n]) => `<tr><td>${NAMES[c]}</td><td>${n}</td></tr>`).join('');
   $('stats').innerHTML = `<b>Session</b><table>${rows}</table>`;
   if (combo === 'pt') $('stats').innerHTML += ptStatsHtml();
+  if (combo === 'tb') $('stats').innerHTML += tbStatsHtml();
 }
 
 let actx = null;
@@ -1234,6 +1393,7 @@ function drawTimeline() {
   const t1 = frozen ? frozen.r.t + 400 : now, t0 = t1 - 2000;
   const X = t => (t - t0) / 2000 * W, Y = v => H - 10 - v * (H - 20);
   if (combo === 'pt') { drawTimelinePT(g, view, X, Y, W, H); g.lineWidth = 1; return; }
+  if (combo === 'tb') { drawTimelineTB(g, view, X, Y, W, H); g.lineWidth = 1; return; }
   if (combo === 'sc') {
     if (frozen && frozen.r.D && frozen.r.D.tShot != null) {
       const D = frozen.r.D, a = D.tShot, e = (D.deadline || a + 530);
@@ -1317,9 +1477,11 @@ function loop() {
     s.xb = btn(+$('xBtn').value);
     s.x = btn(0); s.l1 = btn(4); s.other = PT_OTHER_BTNS.reduce((a, [i, n]) => a || (btn(i) ? n : null), null);   // pass drill: ✕ = 0, L1 = 4
     LIVEPT = { x: s.x, l1: s.l1 };
+    if (combo === 'tb') { s.tri = btn(3); s.other = TB_OTHER_BTNS.reduce((a, [i, n]) => a || (btn(i) ? n : null), null); LIVETB = { m: mag(s.lx, s.ly), a: ang(s.lx, s.ly), tri: s.tri }; }
     const rsB = btn(8); if (rsB && !RESETB) resetStats(true); RESETB = rsB;   // Share / View / Select = reset the session numbers
     LIVEB = { dash: s.dash, five: s.five, shoot: s.shoot };
     BUF.push({ t: s.t, lm: mag(s.lx, s.ly), rm: mag(s.rx, s.ry), b: s.dash ? 1 : 0, x: s.x ? 1 : 0, l1: s.l1 ? 1 : 0 });
+    if (combo === 'tb') BUF[BUF.length - 1].tri = s.tri ? 1 : 0;
     while (BUF.length && BUF[0].t < s.t - BUFMS) BUF.shift();
     const r = (SESSION && SESSION.rest) ? null : det.step(s);
     if (r) onResult(r);
@@ -1329,6 +1491,7 @@ function loop() {
     const dashName = $('dashBtn').value === '7' ? 'R2' : 'R1';
     if (combo === 'st' || combo === 'sc') { drawBtn($('rsC'), s.dash, dashName); drawBtn($('rsB'), s.dash, dashName); }
     else { drawStick($('rsC'), s.rx, s.ry, DT.RS_HARD, '#ff9a3c'); drawStick($('rsB'), s.rx, s.ry, DT.RS_HARD, '#ff9a3c'); }
+    if (combo === 'tb') { drawStick($('lsC'), s.lx, s.ly, THRU.REL, '#4aa3ff'); drawStick($('lsB'), s.lx, s.ly, THRU.REL, '#4aa3ff'); }
     renderSteps(mag(s.lx, s.ly), combo === 'st' ? s.dash : mag(s.rx, s.ry));
     $('lsV').textContent = blindNow ? '?' : Math.round(mag(s.lx, s.ly) * 100) + '%';
     $('rsV').textContent = (combo === 'st' || combo === 'sc') ? (s.dash ? 'pressed' : '') : Math.round(mag(s.rx, s.ry) * 100) + '%';
@@ -1383,6 +1546,7 @@ const CUES = {
 function buildPhases(c) {
   const hist = loadHist().filter(h => h.combo === c);
   if (c === 'pt') return buildPhasesPT(hist);
+  if (c === 'tb') return buildPhasesTB(hist);
   const P = [];
   if (c === 'rl') {
     if (hist.length) P.push({ id: 'ret', title: 'Retention check — ✕ by feel', fb: 'none', steps: false, rv: 'x', blind: true, tgt: 'random', need: 5,
@@ -1420,7 +1584,7 @@ function buildPhases(c) {
 function startSession() {
   SESSION = { combo, phases: buildPhases(combo), pi: -1, ph: null, rest: false, codes: {}, scores: {}, t0: Date.now(), lastT: null };
   $('instr').textContent = '⏹ End session';
-  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind', 'ptLevel'].forEach(id => $(id).disabled = true);
+  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind', 'ptLevel', 'tbLevel', 'tbHalf'].forEach(id => $(id).disabled = true);
   Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
   nextPhase();
 }
@@ -1428,7 +1592,7 @@ function endSession(msg) {
   if (SESSION && SESSION.restTimer) clearInterval(SESSION.restTimer);
   SESSION = null; winScale = 1; learn = $('learn').value === '1';
   $('instr').textContent = '🎓 Instructed session';
-  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind', 'ptLevel'].forEach(id => $(id).disabled = false);
+  ['combo', 'mode', 'learn', 'stRel', 'relVar', 'relBlind', 'ptLevel', 'tbLevel', 'tbHalf'].forEach(id => $(id).disabled = false);
   $('sess').style.display = msg ? 'block' : 'none'; if (msg) $('sess').innerHTML = msg;
   newTarget();
 }
@@ -1507,7 +1671,7 @@ function sessResult(r) {   // returns true if the session handled the display
   return true;
 }
 function stageMs(sc) {
-  if (combo === 'pt') return `${sc} ms to answer`;
+  if (combo === 'pt' || combo === 'tb') return `${sc} ms to answer`;
   const base = combo === 'st' ? ST.GAP : (combo === 'tc' || combo === 'ts' || combo === 'sc') ? TC.CANCEL_AFTER_SEND : DT.WIN;
   return `${Math.round(base * sc)} ms${sc === 1 ? ' (game speed)' : ` (${sc}× the game's ${base} ms)`}`;
 }
@@ -1590,6 +1754,7 @@ $('timerBtn').onclick = () => {
 
 function setCombo(c) {
   combo = c; det = c === 'st' ? detST : c === 'tc' ? detTC : c === 'ts' ? detTS : c === 'rl' ? detRL : c === 'sc' ? detSC : c === 'pt' ? detPT : detDT;
+  if (c === 'tb') det = detTB;
   const st = c === 'st';
   $('stOpts').style.display = c === 'dt' ? 'none' : 'inline-flex';
   $('stRel').style.display = 'none';   // always on (his rule): 1st Dash tap with the left stick released
@@ -1610,6 +1775,7 @@ function setCombo(c) {
   $('result').innerHTML = `<div class="head">${c === 'rl' ? 'Run, then let the left stick go' : 'Do a ' + (st ? 'sharp touch' : c === 'tc' ? 'double touch cancel' : c === 'ts' ? 'Tess cancel' : c === 'sc' ? 'shot cancel turn' : 'double touch')}</div><div class="why">The result and the exact mistake show here.</div>`;
   document.title = 'Combo Trainer — ' + (st ? 'Sharp Touch' : c === 'tc' ? 'Double Touch Cancel' : c === 'ts' ? 'Tess Cancel' : c === 'rl' ? 'Left Stick Release' : c === 'sc' ? 'Shot Cancel Turn' : 'Double Touch');
   setComboPT(c === 'pt');
+  setComboTB(c === 'tb');
   Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
   frozen = null; test = null;
   newTarget();
@@ -1644,6 +1810,7 @@ function touchPad() {
   const set = (i, on) => { if (on) buttons[i] = { pressed: true, value: 1 }; };
   set(5, TOUCH.b.r1); set(7, TOUCH.b.r2); set(+$('shotBtn').value, TOUCH.b.shoot); set(+$('xBtn').value, TOUCH.b.x);
   if (combo === 'pt') { set(0, TOUCH.b.ptx || TOUCH.b.ptl1); set(4, TOUCH.b.ptl1); }   // pass drill: L1 + ✕ is one screen button
+  if (combo === 'tb') { set(3, TOUCH.b.tbtri); const d = TOUCH.tbDir; return { id: 'Screen touch', mapping: 'standard', axes: d == null ? [0, 0, 0, 0] : [Math.cos(d * Math.PI / 180), -Math.sin(d * Math.PI / 180), 0, 0], buttons }; }
   return { id: 'Screen touch', mapping: 'standard', axes: [TOUCH.L.x, TOUCH.L.y, TOUCH.R.x, TOUCH.R.y], buttons };
 }
 function touchStick(zone, st, knob) {
@@ -1893,6 +2060,230 @@ document.querySelectorAll('#tpt .tptb').forEach(el => {   // the two big screen 
   el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
 });
 $('tpt').addEventListener('contextmenu', e => e.preventDefault());
+// =====================================================================================================================
+// Through ball to a runner (△) — fast decision. One card flashes: who already ran with L1 + ✕ (in order, the last one lit)
+// and who the through ball is for. Last L1 passer → △ with the stick LET GO. An earlier runner → stick pushed toward him
+// (he must be the only teammate in the ±45° search cone) + △. Grading = makeThruDetector + thruPick (core script, proven
+// rules: docs/thru_runner_2026-12-14.md). Additions only: the other combos don't use any of this.
+// =====================================================================================================================
+const TB_OTHER_BTNS = [[0, '✕'], [1, '○'], [2, '□'], [4, 'L1'], [6, 'L2'], [10, 'L3'], [11, 'R3'], [12, 'D-pad ↑'], [13, 'D-pad ↓'], [14, 'D-pad ←'], [15, 'D-pad →']];
+const TB_KEYS = { stats: 'comboTrainerThruStats', level: 'comboTrainerThruLevel' };
+let TB_STATS = ptLoad(TB_KEYS.stats, {});
+const TB_ST = { auto: ptLoad(TB_KEYS.level, {}).auto || 'normal', autoStreak: 0, autoMiss: 0, note: '', timer: null, id: 0, lastKey: '' };
+let LIVETB = { m: 0, a: 0, tri: false };
+TOUCH.tbDir = null; TOUCH.b.tbtri = false;
+{ const lv = ptLoad(TB_KEYS.level, {}); if (lv.sel && $('tbLevel').querySelector(`option[value="${lv.sel}"]`)) $('tbLevel').value = lv.sel; if (lv.half) $('tbHalf').value = lv.half; }
+const detTB = makeThruDetector({ getCue: () => (combo === 'tb' ? target : null) });
+const tbSaveLevel = () => ptSave(TB_KEYS.level, { sel: $('tbLevel').value, auto: TB_ST.auto, half: $('tbHalf').value });
+
+RULES.tb = `<b>Through ball to a runner — why (from the game code):</b><br>
+  • Every <b>L1 + ✕</b> books a run: the passer sprints 20 m straight up the pitch. The game keeps <b>one</b> automatic target for the next pass:
+  the passer of the <b>latest</b> L1 pass. Each new L1 pass overwrites it. The earlier runners keep running, but they are no longer the automatic target (proven: code read + emulated).<br>
+  • <b>Stick let go</b> (under ~30% travel: the game packs the tilt in sevenths and reads 0/7) → △ goes to that <b>last L1 passer</b> (proven).
+  It holds while the man who got that L1 pass still has the ball and the run is still on (not yet at its 20 m end point, not past their last line).<br>
+  • <b>Stick pushed</b> (over ~31%) → the automatic target is off. The game searches round your stick: <b>±45°</b> first (your menu 2),
+  ±65° only if nobody is in it, then all round. Near straight along the pitch (3 or 9 o'clock) up to 10° wider. A man counts if he, or any point of his run, is inside (proven).<br>
+  • So for an <b>earlier runner</b>: push toward him so that <b>he is the only teammate within 45° of your stick</b>. With two men in the cone the bar decides (where its point lands) — not a sure pass, so the drill calls it Wrong.<br>
+  <span class="how">Spots = your formation in attack, the runners on their 20 m runs. Not graded: the bar, offside, defenders. On the iPhone: hold a clock on the ring = stick pushed there; nothing held = stick let go.</span>`;
+Object.assign(NAMES, { TB_PUSHED: 'Stick pushed for the last runner', TB_RELEASED: 'Stick let go for an earlier runner', TB_HALF: 'Stick half-way (~30%)',
+  TB_MISS: 'Stick not toward him', TB_CROWDED: 'Another man in the cone too', TB_WIDE: 'Nobody near the stick', TB_SLOW: 'Too slow', TB_OTHER: 'Wrong button', TB_EARLY: 'Pressed before the card' });
+Object.assign(CUES, { TB_PUSHED: 'Last L1 passer = thumb off the stick, △.', TB_RELEASED: 'Earlier runner = push toward him, then △.', TB_HALF: 'Let it go fully, or push it clearly.',
+  TB_MISS: 'Find him first: which clock is he on?', TB_CROWDED: 'Aim so only he is within 45° of the stick.', TB_WIDE: 'Point at him, not at space.', TB_SLOW: 'Last lit name? Let go + △.',
+  TB_OTHER: 'Only △.', TB_EARLY: 'Wait for the card.' });
+COMBO_NAME.tb = 'Through ball to a runner';
+
+function tbLevelKey() {
+  if (SESSION && SESSION.combo === 'tb' && SESSION.ph && !SESSION.rest) {
+    if (learn) return 'learn';
+    const lim = SESSION.ph.ladder ? SESSION.ph.ladder[SESSION.stage] : (SESSION.ph.limit || 800);
+    return PT_ORDER.find(k => PT_LEVELS[k].limit === lim) || 'fast';
+  }
+  const v = $('tbLevel').value; return v === 'auto' ? TB_ST.auto : v;
+}
+function tbHours(valid) {   // the clock hours (30° steps) that are a sure answer, in dial order from the first one after a gap
+  const hs = valid.filter(a => a % 30 === 0).map(a => clock(a));
+  const set = new Set(hs), order = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const start = order.findIndex((h, i) => set.has(h) && !set.has(order[(i + 11) % 12]));
+  return start < 0 ? order.filter(h => set.has(h)) : order.slice(start).concat(order.slice(0, start)).filter(h => set.has(h));
+}
+const tbHoursTxt = hs => hs.length === 1 ? `${hs[0]} o'clock` : hs.length === 2 ? `${hs[0]} or ${hs[1]} o'clock` : `${hs[0]}–${hs[hs.length - 1]} o'clock`;
+function newTargetTB() {
+  clearTimeout(TB_ST.timer); target = null;
+  $('tbCard').style.display = (SESSION && SESSION.ph && !SESSION.ph.steps) ? 'none' : '';
+  const L = PT_LEVELS[tbLevelKey()];
+  $('prompt').innerHTML = `<span class="ptName" style="color:var(--dim)">· · ·</span><small>${L.name}${L.limit ? ` — ${L.limit / 1000} s to answer` : ' — no time limit'} · watch for the card</small>`;
+  TB_ST.timer = setTimeout(tbShow, 600 + Math.random() * 900);   // random gap: no rhythm to guess
+}
+function tbShow() {
+  TB_ST.timer = null;
+  if (combo !== 'tb' || target || (SESSION && (SESSION.rest || !SESSION.ph))) return;
+  const lv = tbLevelKey();
+  let sc = null;
+  for (let i = 0; i < 6 && (!sc || sc.runs.join() + sc.target === TB_ST.lastKey); i++)
+    sc = thruScene({ isRunner: pos => PT_ROLE[pos] === 'l1', flip: $('tbHalf').value === '2' });
+  if (!sc) { $('prompt').innerHTML = 'No chain possible<small>Give L1 to at least two attacking positions in "Pass or one-two".</small>'; return; }
+  TB_ST.lastKey = sc.runs.join() + sc.target;
+  const hint = sc.want === 'dir' ? tbHoursTxt(tbHours(sc.valid)) : '';
+  target = Object.assign(sc, { id: ++TB_ST.id, t0: performance.now(), limit: PT_LEVELS[lv].limit, level: lv, hint, name: sc.target });
+  const runs = sc.runs.map((n, i) => i === sc.runs.length - 1 ? `<b>${n}</b>` : n).join(' → ');
+  const help = lv === 'learn' ? `<span class="tbHint">${sc.want === 'rel' ? 'Last L1 passer → stick let go + △' : `Earlier runner → push to ${hint} + △`}</span>` : '';
+  $('prompt').innerHTML = `<span class="tbRuns">Runs: ${runs}</span><span class="ptName">△ ${sc.target}</span>${help}` +
+    `<small>ball at ${sc.holder}${target.limit ? ` · ${target.limit / 1000} s` : ''}</small>`;
+  renderTBCard();
+}
+function tbRecord(r) {
+  clearTimeout(TB_ST.timer); TB_ST.timer = null; TB_ST.note = '';
+  const lv = r.cue ? r.cue.level : tbLevelKey();
+  const L = TB_STATS[lv] = TB_STATS[lv] || { n: 0, ok: 0, streak: 0, best: 0, rtSum: 0, rtN: 0 };
+  L.n++;
+  if (r.ok) { L.ok++; L.streak++; L.best = Math.max(L.best, L.streak); if (r.rt != null) { L.rtSum += r.rt; L.rtN++; } } else L.streak = 0;
+  ptSave(TB_KEYS.stats, TB_STATS);
+  if (!SESSION && $('tbLevel').value === 'auto') {
+    if (r.ok) { TB_ST.autoStreak++; TB_ST.autoMiss = 0; } else { TB_ST.autoStreak = 0; TB_ST.autoMiss++; }
+    const i = PT_ORDER.indexOf(TB_ST.auto);
+    if (TB_ST.autoStreak >= 10 && i < PT_ORDER.length - 1) { TB_ST.auto = PT_ORDER[i + 1]; TB_ST.autoStreak = 0; TB_ST.note = `⬆ 10 right in a row — up to ${PT_LEVELS[TB_ST.auto].name} (${PT_LEVELS[TB_ST.auto].limit / 1000} s).`; }
+    else if (TB_ST.autoMiss >= 3 && i > 1) { TB_ST.auto = PT_ORDER[i - 1]; TB_ST.autoMiss = 0; TB_ST.note = `⬇ 3 wrong in a row — back to ${PT_LEVELS[TB_ST.auto].name} (${PT_LEVELS[TB_ST.auto].limit / 1000} s).`; }
+    tbSaveLevel();
+  }
+}
+function tbNums(r) {
+  const c = r.cue, L = c ? PT_LEVELS[c.level] : null;
+  return (r.rt != null ? `reaction: <b>${Math.round(r.rt)} ms</b>` : 'reaction: —') +
+    (r.m != null ? ` · stick at the pass: ${Math.round(r.m * 100)}%${r.m >= THRU.PUSH ? ' to ' + clockH(r.a) : ''}` : '') +
+    (L ? ` · ${L.name}${L.limit ? ` (limit ${L.limit} ms)` : ' (no limit)'}` : '') +
+    (c ? ` · ${c.target} = ${c.want === 'rel' ? 'stick let go' : 'push to ' + c.hint}` : '') +
+    (TB_ST.note ? `<div class="warn" style="margin-top:4px">${TB_ST.note}</div>` : '');
+}
+function explainTB(r) {
+  const c = r.cue || {}, tg = `<b>${c.target || 'him'}</b>`, last = `<b>${c.last || 'the last runner'}</b>`, at = r.a != null ? clockH(r.a) : '?';
+  const list = p => p && p.inCone.length ? p.inCone.map(n => `<b>${n}</b>`).join(', ') : 'nobody';
+  const hs = c.want === 'dir' ? tbHours(c.valid) : [], wide = c.want === 'dir' && !hs.includes(clock(c.bearing));
+  const where = c.want === 'dir' ? ` ${c.target} is at about ${clock(c.bearing)} o'clock from the ball: push to ${c.hint}${wide ? ' — a bit off him, so nobody else is within 45°' : ''}.` : '';
+  switch (r.code) {
+    case 'TB_OK': return ['✅ Right', 'ok', c.want === 'rel'
+      ? `Stick let go → the automatic through ball goes to ${last}, the man booked by the <b>last</b> L1 + ✕. The game keeps only that one.`
+      : `Stick to ${at} → only ${tg} is inside the ±${Math.round(thruCones(r.a)[0])}° search cone round your stick, so the ball can only go to him.`];
+    case 'TB_PUSHED': return ['❌ Wrong — stick pushed', 'bad', `${last} made the <b>last</b> L1 run: with the stick let go the game sends it to him by itself. ` +
+      `You pushed to ${at}, so the automatic pass is off and the game searches round your stick: ${r.pick && r.pick.inCone.length === 1 ? `it goes to <b>${r.pick.inCone[0]}</b>` : `${list(r.pick)} — the bar decides`}. <b>Thumb off the stick</b> (under ~30%), then △.`];
+    case 'TB_RELEASED': return ['❌ Wrong — stick let go', 'bad', `With the stick let go the ball goes to ${last}: only the <b>last</b> L1 passer is the automatic target. ` +
+      `${tg} ran earlier — the next L1 pass took his place. Push the stick toward him, then △.${where}`];
+    case 'TB_HALF': return ['❌ Wrong — stick half-way', 'bad', `Your stick was at <b>${Math.round(r.m * 100)}%</b> at the pass: right on the game's 1/7 line (~30%). ` +
+      `Under it = let go (last runner), over it = aimed. Let it go fully or push it clearly.`];
+    case 'TB_MISS': return ['❌ Wrong — not toward him', 'bad', `Stick to ${at}: ${tg} isn't in your cone. The search finds ${list(r.pick)} first.${where}`];
+    case 'TB_CROWDED': return ['❌ Wrong — two men in the cone', 'bad', `${tg} is inside your cone, but so is ${list({ inCone: r.pick.inCone.filter(n => n !== c.target) })}. ` +
+      `With more than one man in it, the bar decides — not a sure pass.${where}`];
+    case 'TB_WIDE': return ['❌ Wrong — nobody near the stick', 'bad', `Nobody within 65° of ${at}: the game searches all round, and the pick isn't sure.${where}`];
+    case 'TB_SLOW': return ['❌ Wrong — too slow', 'bad', (r.booked ? `Right input, but too late.` : `No △ within ${r.limit} ms.`) +
+      ` ${c.target ? `${tg} = ${c.want === 'rel' ? 'stick let go + △' : `push to ${c.hint} + △`}.` : ''}`];
+    case 'TB_OTHER': return ['❌ Wrong — wrong button', 'bad', `You pressed <b>${r.btn}</b>. The through ball is <b>△</b> alone${r.btn === 'L1' ? ' (L1 + △ is the chip through ball)' : ''}.` +
+      (c.target ? ` ${tg} = ${c.want === 'rel' ? 'stick let go + △' : `push to ${c.hint} + △`}.` : '')];
+    case 'TB_EARLY': return ['❌ Wrong — too early', 'bad', `△ before the card showed. Wait for it, then answer.`];
+  }
+  return ['?', '', ''];
+}
+function tbStatsHtml() {
+  const rows = PT_ORDER.map(k => { const L = TB_STATS[k], nm = PT_LEVELS[k].name + (PT_LEVELS[k].limit ? ` ${PT_LEVELS[k].limit / 1000} s` : '');
+    if (!L || !L.n) return `<tr><td>${nm}</td><td>—</td><td>—</td><td>—</td></tr>`;
+    return `<tr><td>${nm}</td><td>${L.ok}/${L.n} (${Math.round(L.ok / L.n * 100)}%)</td><td>${L.streak} / ${L.best}</td><td>${L.rtN ? Math.round(L.rtSum / L.rtN) + ' ms' : '—'}</td></tr>`; }).join('');
+  return `<div style="margin-top:10px"><b>Per speed level (saved)</b></div><table><tr class="how"><td>Level</td><td>Right</td><td>Streak / best</td><td>Avg reaction (right)</td></tr>${rows}</table>` +
+    `<button id="tbClear" style="margin-top:6px;font-size:12px">Clear saved level numbers</button>`;
+}
+$('stats').addEventListener('click', e => { if (e.target.id === 'tbClear') { TB_STATS = {}; ptSave(TB_KEYS.stats, TB_STATS); renderStats(); } });
+// static reference map of his formation on the Game camera (no animation): his spots, who may run (his L1 chips)
+function renderTBCard() {
+  const flip = $('tbHalf').value === '2', W = 300, H = 194, X = x => 6 + (flip ? 105 - x : x) / 105 * (W - 12), Y = y => 6 + (flip ? y : 68 - y) / 68 * (H - 12);
+  const sel = target && SESSION && SESSION.ph && !SESSION.ph.steps ? null : target;
+  const dots = THRU_TEAM.map(p => {
+    const runs = PT_ROLE[p.pos] === 'l1', hold = sel && sel.holder === thruName(p), tg = sel && sel.target === thruName(p);
+    const col = hold ? '#ffd24a' : tg && (!sel || sel.level === 'learn') ? '#3ccf7a' : runs ? '#ff9a3c' : '#8fa1b3';
+    return `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="6" fill="${col}"/><text x="${X(p.x).toFixed(1)}" y="${(Y(p.y) - 9).toFixed(1)}" fill="#e8eef3" font-size="10" text-anchor="middle">${p.pos}${p.nm ? ' ' + p.nm : ''}</text>`; }).join('');
+  $('tbCard').innerHTML = `<b>Your team on the Game camera</b> <span class="how">attacking ${flip ? '← (9)' : '→ (3)'} · 12 = far touchline</span>` +
+    `<svg id="tbMap" viewBox="0 0 ${W} ${H}"><rect x="6" y="6" width="${W - 12}" height="${H - 12}" fill="#13301f" stroke="#2a3642"/><line x1="${W / 2}" y1="6" x2="${W / 2}" y2="${H - 6}" stroke="#2a3642"/>` +
+    `<text x="${flip ? 14 : W - 14}" y="${H / 2 + 4}" fill="#ffd24a" font-size="16" text-anchor="middle">${flip ? '◀' : '▶'}</text>${dots}</svg>` +
+    `<div class="how"><span style="color:#ff9a3c">●</span> may run with L1 (your "Pass or one-two" chips) · <span style="color:#ffd24a">●</span> ball · <span style="color:#3ccf7a">●</span> target (Learn only). Formation spots, not the live run.</div>`;
+}
+function renderStepsTB() {
+  const lv = target ? PT_LEVELS[target.level] : PT_LEVELS[tbLevelKey()];
+  let bar = '';
+  if (target && target.limit) { const left = Math.max(0, 1 - (performance.now() - target.t0) / target.limit);
+    bar = `<div style="height:8px;border-radius:4px;background:var(--line);margin:8px 0"><div style="height:8px;border-radius:4px;width:${Math.round(left * 100)}%;background:${left < 0.3 ? 'var(--bad)' : 'var(--warn)'}"></div></div>`; }
+  const m = Math.round(LIVETB.m * 100), st = LIVETB.m < THRU.REL ? 'let go' : LIVETB.m < THRU.PUSH ? 'half-way!' : 'pushed to ' + clockH(LIVETB.a);
+  $('steps').innerHTML = '<b>Answer</b>' +
+    `<div style="padding:4px 0;font-size:15px">Last L1 passer (lit) → <b>stick let go</b> + <span class="ptKey" style="border-color:var(--ok);color:var(--ok)">△</span></div>` +
+    `<div style="padding:4px 0;font-size:15px">Earlier runner → <b>stick toward him</b> (only him within 45°) + <span class="ptKey" style="border-color:var(--ok);color:var(--ok)">△</span></div>` +
+    bar + `<div class="how">Level: <b>${lv.name}</b>${lv.limit ? ` — ${lv.limit} ms to answer` : ' — no time limit, clock shown'}${$('tbLevel').value === 'auto' && !SESSION ? ` · auto: ${TB_ST.autoStreak} / 10 right in a row` : ''}</div>` +
+    `<div class="how" style="margin-top:6px">Live: stick <b>${m}%</b> (${st}) <span class="ptKey${LIVETB.tri ? ' on' : ''}" style="border-color:var(--ok);${LIVETB.tri ? 'background:var(--ok);color:#000' : 'color:var(--ok)'}">△</span></div>`;
+}
+function drawTimelineTB(g, view, X, Y, W, H) {
+  const cue = frozen ? frozen.r.cue : target;
+  if (cue) {
+    if (cue.limit) { g.fillStyle = 'rgba(255,210,74,0.08)'; g.fillRect(X(cue.t0), 0, X(cue.t0 + cue.limit) - X(cue.t0), H); }
+    g.strokeStyle = '#ffd24a'; g.beginPath(); g.moveTo(X(cue.t0), 0); g.lineTo(X(cue.t0), H); g.stroke(); g.fillStyle = '#ffd24a'; g.fillText('card shown', X(cue.t0) + 3, 12);
+  }
+  if (frozen) { const c = frozen.r.ok ? '#3ccf7a' : '#ff5a5a'; g.strokeStyle = c; g.beginPath(); g.moveTo(X(frozen.r.t), 0); g.lineTo(X(frozen.r.t), H); g.stroke(); g.fillStyle = c; g.fillText(frozen.r.ok ? 'right' : 'wrong', X(frozen.r.t) + 3, 26); }
+  g.strokeStyle = '#ff5a5a'; g.globalAlpha = 0.5; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(0, Y(THRU.REL)); g.lineTo(W, Y(THRU.REL)); g.stroke();
+  g.setLineDash([]); g.globalAlpha = 0.9; g.fillStyle = '#ff5a5a'; g.fillText('30% = let go / pushed', W - 140, Y(THRU.REL) - 4); g.globalAlpha = 1;
+  [['lm', '#4aa3ff', 1, 'stick'], ['tri', '#3ccf7a', 0.9, '△']].forEach(([k, col, hi, lab]) => {
+    g.strokeStyle = col; g.lineWidth = k === 'tri' ? 3 : 2.5; g.beginPath();
+    view.forEach((s, i) => { const x = X(s.t), y = Y((s[k] || 0) * hi); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    g.fillStyle = col; g.fillText(lab, 4, Y(hi) - 4); });
+}
+function buildPhasesTB(hist) {
+  const P = [];
+  if (hist.length) P.push({ id: 'ret', title: 'Retention check — Fast (0.8 s), cold', fb: 'none', steps: false, learn: false, limit: 800, need: 5,
+    why: 'Cold, no warm-up, no help — you still see Right/Wrong and your time each rep. It shows what stayed from last time.' });
+  P.push({ id: 'learn', title: 'Learn it — no time limit, clock shown', fb: 'full', steps: true, learn: true, streak: 8, cap: 30,
+    why: 'No clock: read the runs, find the lit name. Target = the lit name → let go + △. Target = an earlier name → push toward him + △. Goal: 8 right in a row.' });
+  P.push({ id: 'ladder', title: 'Speed up: 1.2 s → 0.8 s → 0.6 s', fb: 'full', steps: true, learn: false, ladder: [1200, 800, 600], cap: 45,
+    why: 'The time limit only gets shorter when you get 4 of the last 5 right, and longer again after 3 misses in a row. No clock hint now: find the direction from your formation.' });
+  P.push({ id: 'rest', title: 'Rest', secs: 15, why: 'Shake out your thumbs.' });
+  P.push({ id: 'random', title: 'Mixed chains at Fast (0.8 s) — short feedback', fb: 'faded', steps: false, learn: false, limit: 800, need: 20,
+    why: 'No map and no rules on screen: recall them yourself. Right/Wrong, your time and one tip.' });
+  P.push({ id: 'clinic', title: 'Fix your top mistake', fb: 'full', steps: true, learn: true, limit: 800, need: 10, cond: true,
+    why: 'Your most frequent mistake gets 5 reps with no clock, then 5 at 0.8 s.' });
+  P.push({ id: 'rest', title: 'Rest', secs: 15, why: 'Last rest before the test.' });
+  P.push({ id: 'test', title: 'Final test — 10 cards at Fast (0.8 s), no help', fb: 'none', steps: false, learn: false, limit: 800, need: 10,
+    why: 'No hints — only Right/Wrong and your time: your real level today. Next time the retention check compares with this.' });
+  return P;
+}
+function setComboTB(on) {
+  document.body.classList.toggle('tbmode', on);
+  $('tbOpts').style.display = on ? 'inline-flex' : 'none';
+  $('tbCard').style.display = on ? '' : 'none';
+  document.querySelectorAll('#sticksCard .stick')[1].style.display = on ? 'none' : '';
+  $('rsB').parentElement.style.display = on ? 'none' : ($('pic').style.display === 'none' ? 'none' : '');
+  if (!on) { clearTimeout(TB_ST.timer); TB_ST.timer = null; TOUCH.tbDir = null; return; }
+  $('pic').style.display = 'none';
+  $('mode').style.display = $('learn').style.display = 'none';
+  $('stOpts').style.display = 'none';
+  $('ringNote').textContent = 'Blue dashed ring = 30%: under it the game reads the stick as let go (0/7) — the through ball goes to the last L1 passer.';
+  $('tlLegend').innerHTML = '<span style="color:var(--ls)">■</span> left stick &nbsp; <span style="color:var(--ok)">■</span> △ &nbsp; <span style="color:var(--warn)">|</span> card shown &nbsp; shaded = time to answer';
+  $('result').innerHTML = '<div class="head">Through ball to a runner</div><div class="why">A card flashes: who ran with L1 + ✕ (the last one lit) and who gets the through ball. Last L1 passer → stick let go + △. Earlier runner → stick toward him + △. Right/Wrong and your reaction time show here.</div>';
+  document.title = 'Combo Trainer — Through Ball to a Runner';
+  renderTBCard();
+}
+$('tbLevel').onchange = () => { TB_ST.autoStreak = 0; TB_ST.autoMiss = 0; tbSaveLevel(); if (combo === 'tb') newTarget(); };
+$('tbHalf').onchange = () => { tbSaveLevel(); if (combo === 'tb') { renderTBCard(); newTarget(); } };
+// iPhone: 12-clock ring = the left stick (held clock = pushed full there, nothing held = let go) + the big △ button
+{
+  const ring = $('tbDir'), spans = [];
+  for (let h = 1; h <= 12; h++) { const a = (90 - h * 30) * Math.PI / 180, el = document.createElement('span'); el.textContent = h;
+    el.style.left = (50 + 40 * Math.cos(a)) + '%'; el.style.top = (50 - 40 * Math.sin(a)) + '%'; ring.appendChild(el); spans.push([h, el]); }
+  let id = null;
+  const show = () => spans.forEach(([h, el]) => el.classList.toggle('on', TOUCH.tbDir != null && clock(TOUCH.tbDir) === h));
+  const upd = e => { const b = ring.getBoundingClientRect(), R = b.width / 2, x = (e.clientX - b.left - R) / R, y = (e.clientY - b.top - R) / R;
+    TOUCH.tbDir = Math.hypot(x, y) < 0.3 ? null : ((Math.round(ang(x, y) / 30) * 30) % 360); show(); };
+  const end = e => { if (e.pointerId !== id) return; id = null; TOUCH.tbDir = null; show(); };
+  ring.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; try { ring.setPointerCapture(id); } catch (_) {} upd(e); e.preventDefault(); });
+  ring.addEventListener('pointermove', e => { if (e.pointerId === id) { upd(e); e.preventDefault(); } });
+  ring.addEventListener('pointerup', end); ring.addEventListener('pointercancel', end); ring.addEventListener('lostpointercapture', end);
+  const tb = document.querySelector('#ttb .ttri'), ids = new Set();
+  const sync = () => { TOUCH.b.tbtri = ids.size > 0; tb.classList.toggle('on', TOUCH.b.tbtri); };
+  tb.addEventListener('pointerdown', e => { ids.add(e.pointerId); try { tb.releasePointerCapture(e.pointerId); } catch (_) {} sync(); e.preventDefault(); });
+  const off = e => { ids.delete(e.pointerId); sync(); };
+  tb.addEventListener('pointerup', off); tb.addEventListener('pointercancel', off); tb.addEventListener('pointerleave', off);
+  $('ttb').addEventListener('contextmenu', e => e.preventDefault());
+}
 renderStats();
 loop();
 </script>
