@@ -305,7 +305,7 @@ function clock(a) { let h = Math.round((3 - a / 30) % 12); h = ((h % 12) + 12) %
 // Between double touches the left stick stays on the rim (>= 80 %) and is TURNED round to the next run direction. The only neutral
 // allowed is the let-go right before the right-stick flick, after running on the rim toward the arrow (within DT.RUN_TOL) for RUN_MS.
 const RIM = { LINE: 0.80,     // rim = left stick at 80 % travel or more
-              RUN_MS: 150,     // on the rim toward the arrow this long before the let-go is allowed (same as the normal run check)
+              RUN_MS: 0,       /*norun*/ // his call 2026-12-14: no minimum run — on the arrow (within DT.RUN_TOL) is enough to let go (was 150)
               DIP_MS: 30,      // under the rim at least this long, then back on it = a dip (shorter = 1-frame stick noise, ignored)
               GRACE: 120,      // off the rim, neither on it nor let go (centre), this long = left the rim
               HOLD: 400, HOLD_LEARN: 1500,     // allowed let-go stuck half-way (no centre, no flick) this long = left the rim
@@ -2634,21 +2634,21 @@ function rimShow() {
   let n = $('rimNote'); if (!n) { n = document.createElement('div'); n.id = 'rimNote'; n.style.marginTop = '8px'; }
   if (!n.parentNode || n.parentNode !== $('rulesCard')) $('rulesCard').appendChild(n);
   n.innerHTML = rimRuleOn() ? '<b>⭕ Left stick on the rim (your match rule, on):</b> keep the left stick pressed to the rim (80%+) all the time. ' +
-    'Turn it round <b>on the rim</b> to the next arrow, run that way a moment, then let go → flick → push. The only time it goes to the centre is that let-go. ' +
+    'Roll it round <b>on the rim</b> to the next arrow, then let go → flick → push. The only time it goes to the centre is that let-go. ' +
     'After the double touch it goes straight back on the rim' + (combo === 'dt' ? '' : ' (Shoot and R1+R2 too)') + '. Any other dip under 80% = wrong. The first rep starts from rest.' : '';
   n.style.display = rimRuleOn() ? '' : 'none';
 }
 $('rimRule').onchange = () => { try { localStorage.setItem('comboRimRule', $('rimRule').value); } catch (e) {} frozen = null; rimShow(); newTarget(); };
 NAMES.RIM_LEFT = 'Left stick left the rim'; NAMES.RIM_EARLY = 'Went neutral before the run';
 CUES.RIM_LEFT = 'Stick on the rim all the time — turn it round, let go only right before the flick.';
-CUES.RIM_EARLY = 'Turn on the rim to the arrow, run a moment, THEN let go.';
+CUES.RIM_EARLY = 'Roll on the rim all the way to the arrow, THEN let go.';
 const _explainRawRim = explainRaw;
 explainRaw = function (r) {
   const pc = v => `${Math.round(v * 100)}%`, to = r.want != null ? clockH(r.want) : 'the arrow';
   if (r.code === 'RIM_LEFT') {
     const t = { dip: `Your left stick dropped to <b>${pc(r.rimLow)}</b> — under the rim (80%) — and came back. In a match that slows him down. Keep it pressed on the rim all the time; only let go right before the right-stick flick.`,
                 half: `Your left stick sat at <b>${pc(r.rimLow)}</b>: off the rim, but not let go to the centre either. Keep it on the rim — or, once you have run to ${to}, let it go fully for the flick.`,
-                neutral: `Your left stick went to the centre while you were turning or running (and no flick came). Turn it round <b>on the rim</b> to ${to}, run, and only then let go → flick → push.`,
+                neutral: `Your left stick went to the centre while you were turning or running (and no flick came). Roll it round <b>on the rim</b> to ${to}, and only then let go → flick → push.`,
                 shot: `Your left stick went to the centre during the Shoot / R1+R2 part. Keep it on the rim there — R1+R2 sends him where it points. Turn it to the next arrow only after the cancel, still on the rim.`,
                 post0: `After the double touch you let the left stick go back to the centre. Keep it on the rim and turn it round to the next arrow.`,
                 post: `After the double touch the left stick didn't get back to the rim (only ${pc(r.rimLow)}). Push it fully out and keep it there while you turn it to the next arrow.` }[r.rimWhy] || '';
@@ -2658,7 +2658,7 @@ explainRaw = function (r) {
     const off = r.rimDir != null && r.want != null ? Math.round(Math.abs(sdiff(r.rimDir, r.want))) : null;
     if (off != null && off > DT.RUN_TOL) return ['❌ Not on the arrow when you let go', 'bad', `You let go pointing to <b>${clockH(r.rimDir)}</b> — <b>${off}°</b> off the arrow <b>${to}</b>. The run only counts within ${DT.RUN_TOL}° of the arrow, so you hadn't run to ${to} yet. Roll a little further round the rim, then let go → flick → push.`];
     if (r.rimOnMs != null) return ['❌ Let go too soon after reaching the arrow', 'bad', `You were on the arrow <b>${to}</b> only <b>${Math.round(r.rimOnMs)} ms</b> before letting go. Run on it about <b>${DT.RIM.RUN_MS} ms</b> first (in a match he needs that moment to turn his body that way), then let go → flick → push.`];
-    return ['❌ Went neutral before the run', 'bad', `You let go ${r.rimDir != null ? `pointing to <b>${clockH(r.rimDir)}</b>` : ''} before you had run to <b>${to}</b> on the rim. Turn the stick round on the rim to the arrow, run that way a moment (~0.15 s), then let go → flick → push.`];
+    return ['❌ Went neutral before the run', 'bad', `You let go ${r.rimDir != null ? `pointing to <b>${clockH(r.rimDir)}</b>` : ''} before you had run to <b>${to}</b> on the rim. Roll the stick round on the rim to the arrow, then let go → flick → push.`];
   }
   return _explainRawRim(r);
 };
@@ -2671,9 +2671,9 @@ newTarget = function () {
     if (!t || t.facing == null) txt = 'Keep the left stick on the rim: run any way, let go → flick → push, then straight back on the rim and turn it to a new way.';
     else {
       const run = clockH(t.facing), side = clockH((t.facing + 90 * t.side + 360) % 360);
-      txt = combo === 'ts' ? `Keep the left stick on the rim. Turn it round to ${run}, run, then let go → right stick to ${side} → left stick to ${side} on the rim → Shoot → R1+R2, stick on the rim. Then turn it to the next arrow.`
-          : combo === 'tc' ? `Keep the left stick on the rim. Turn it round to ${run}, run, then let go → flick → push → Shoot → R1+R2, stick on the rim. Then turn it to the next arrow.`
-          : `Keep the left stick on the rim. Turn it round to ${run}, run, then let go → flick → push. After the double touch, keep the stick on the rim and turn it to the next arrow.`;
+      txt = combo === 'ts' ? `Keep the left stick on the rim. Roll it round to ${run}, then let go → right stick to ${side} → left stick to ${side} on the rim → Shoot → R1+R2, stick on the rim. Then turn it to the next arrow.`
+          : combo === 'tc' ? `Keep the left stick on the rim. Roll it round to ${run}, then let go → flick → push → Shoot → R1+R2, stick on the rim. Then turn it to the next arrow.`
+          : `Keep the left stick on the rim. Roll it round to ${run}, then let go → flick → push. After the double touch, keep the stick on the rim and turn it to the next arrow.`;
     }
     if (/<small>[\s\S]*<\/small>\s*$/.test(p.innerHTML)) p.innerHTML = p.innerHTML.replace(/<small>[\s\S]*<\/small>\s*$/, '<small>' + sl + txt + '</small>');
   }
