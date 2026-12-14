@@ -2502,10 +2502,10 @@ function spdStart() {
   $('learn').value = '0'; learn = false;
   Object.assign(stats, { n: 0, ok: 0, perfect: 0, streak: 0, best: 0, codes: {} }); renderStats();
   $('spdBtn').textContent = '⏹ Stop speed test';
-  $('result').innerHTML = `<div class="head">⚡ Speed test: ${SPD.n} rounds · ${SPD_LBL[lvl]} · window ${SPD.win} ms</div><div class="why">Watch the target. The direction stays <b>hidden</b> during <b>3 · 2 · 1</b>. When the countdown ends it shows: run that way and do the move — it must be <b>done</b> before the yellow bar runs out. Done before the countdown ends = wrong.</div>`;
-  newTarget(); spdNext();
+  $('result').innerHTML = `<div class="head">⚡ Speed test: ${SPD.n} rounds · ${SPD_LBL[lvl]} · window ${SPD.win} ms</div><div class="why">Watch the target. Each round the direction appears and the yellow bar starts at once: run that way and do the move — it must be <b>done</b> before the bar runs out. Between rounds the direction is hidden for a moment.</div>`;
+  newTarget(); SPD.phase = 'rest'; SPD.restUntil = performance.now() + 1500; SPD.ignoreUntil = SPD.restUntil; spdOv.style.display = 'flex';
 }
-function spdNext() { SPD.round++; SPD.phase = 'count'; SPD.go = performance.now() + 3000; spdOv.style.display = 'flex'; }
+function spdNext() { SPD.round++; SPD.phase = 'go'; SPD.go = performance.now(); spdOv.style.display = 'flex'; }   // spdNoCount: no 3-2-1
 function spdTick(now) {
   if (!SPD) return;
   const big = document.getElementById('spdBig'), bar = document.getElementById('spdBar'), sub = document.getElementById('spdSub');
