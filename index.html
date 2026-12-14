@@ -189,6 +189,7 @@
     <option value="prompt">Directions: prompted</option>
     <option value="free">Directions: free (any)</option>
   </select>
+  <select id="dtDirs" title="Which directions the double touch asks for" style="display:none"><option value="mix">Directions: mixed (all)</option><option value="card">Straight only: 12 · 3 · 6 · 9</option><option value="diag">Diagonals only: 1:30 · 4:30 · 7:30 · 10:30</option></select>
   <select id="learn" title="Timing">
     <option value="1">Learn: order only, go slow</option>
     <option value="0" id="matchOpt">Match timing (0.3 s)</option>
@@ -1331,7 +1332,7 @@ function newTarget() {
   if (combo === 'rl') return newTargetRL();
   if (mode === 'free' && !SESSION) { target = null; drawPic(null); $('prompt').innerHTML = 'Free — any direction<small>' + (learn ? 'Go slow — only the order counts. ' : '') + 'Run with the left stick any way, then do a double touch to either side.</small>'; return; }
   const ts = sessTarget();
-  const fl = combo === 'ts' ? [0, 180] : combo === 'dt' ? Array.from({ length: 24 }, (_, i) => i * 15) : [0, 90, 180, 270];
+  const fl = combo === 'ts' ? [0, 180] : combo === 'dt' ? dtFacings() : [0, 90, 180, 270];
   const facing = ts ? ts.facing : fl[Math.floor(Math.random() * fl.length)];
   const side = ts ? ts.side : (Math.random() < 0.5 ? 1 : -1);
   target = { facing, side };
@@ -1740,6 +1741,10 @@ const T_DT = [[0, -1], [0, 1], [90, 1], [90, -1], [180, -1], [180, 1], [270, 1],
 // double touch: every clock direction incl. half hours (every 15°: 12, 12:30, 1, 1:30 …), both sides — his ask 2026-12-12
 // order spread round the clock (7 × 15° steps), so a cycle / speed ladder meets diagonals and half hours early, not 12 → 12:30 → 1 …
 const T_DT_ALL = Array.from({ length: 48 }, (_, i) => ({ facing: ((i * 7) % 24) * 15, side: (i + Math.floor(i / 24)) % 2 ? -1 : 1 }));
+function dtDirSet() { const e = document.getElementById('dtDirs'); return e ? e.value : 'mix'; }
+function dtOk(f) { const m = dtDirSet(); return m === 'card' ? f % 90 === 0 : m === 'diag' ? f % 90 === 45 : true; }
+function dtList() { return T_DT_ALL.filter(t => dtOk(t.facing)); }
+function dtFacings() { return Array.from({ length: 24 }, (_, i) => i * 15).filter(dtOk); }
 const T_ST = [[0, -45], [0, 45], [90, -30], [90, 30], [180, -45], [180, 45], [270, -30], [270, 30]].map(([facing, off]) => ({ facing, off }));
 const T_TS = [[0, -1], [0, 1], [180, 1], [180, -1]].map(([facing, side]) => ({ facing, side }));
 const T_SC = [[0, 90], [0, -90], [90, -90], [90, 90], [180, 90], [180, -90], [270, -90], [270, 90], [0, 180], [90, 180], [180, 180], [270, 180]].map(([facing, turn]) => ({ facing, turn }));
@@ -1839,11 +1844,11 @@ function applyPhase() {
 }
 function sessTarget() {
   const S = SESSION; if (!S || !S.ph || S.rest) return null;
-  const list = combo === 'st' ? T_ST : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : combo === 'dt' ? T_DT_ALL : T_DT, ph = S.ph;
+  const list = combo === 'st' ? T_ST : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : combo === 'dt' ? dtList() : T_DT, ph = S.ph;
   if (ph.tgt === 'fixed') return list[0];
   if (ph.tgt === 'blocked') return list[Math.floor(S.n / 3) % list.length];
   if (ph.tgt === 'serial') return list[S.n % list.length];
-  const pool = combo === 'st' ? T_ST_RAND : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : combo === 'dt' ? T_DT_ALL : T_DT;      // random, never the same twice in a row
+  const pool = combo === 'st' ? T_ST_RAND : combo === 'ts' ? T_TS : combo === 'rl' ? T_RL : combo === 'sc' ? T_SC : combo === 'dt' ? dtList() : T_DT;      // random, never the same twice in a row
   let t; do { t = pool[Math.floor(Math.random() * pool.length)]; } while (S.lastT && pool.length > 1 && t.facing === S.lastT.facing && t.side === S.lastT.side && t.off === S.lastT.off && t.turn === S.lastT.turn);
   return (S.lastT = t);
 }
@@ -2775,6 +2780,16 @@ const _setComboBest = setCombo;
 setCombo = function (c) { _setComboBest(c); bestRender(); };
 if (typeof spdEnd === 'function') { const _spdEndBest = spdEnd; spdEnd = function (x) { _spdEndBest(x); bestRender(); }; }
 bestRender();
+</script>
+<script>
+// double-touch direction set: saved, shown only for Double touch
+(function () {
+  const e = $('dtDirs'); try { const v = localStorage.getItem('dtDirs'); if (v) e.value = v; } catch (x) {}
+  e.onchange = () => { try { localStorage.setItem('dtDirs', e.value); } catch (x) {} newTarget(); };
+  const _sc = setCombo; setCombo = function (c) { _sc(c); e.style.display = c === 'dt' ? '' : 'none'; };
+  e.style.display = combo === 'dt' ? '' : 'none';
+  if (combo === 'dt') newTarget();
+})();
 </script>
 </body>
 </html>
