@@ -3971,36 +3971,59 @@ setCombo = function (c) {
 // =====================================================================================================================
 /*CL_CORE_BEGIN*/
 // learnmode.Session, 1:1 (same phases, counts, order, texts). opts.shuffle(arr) shuffles in place for a TEST (default: Fisher-Yates).
-const CL_WEAK_BELOW = 1.0, CL_HISTORY_KEEP = 60;
+const CL_WEAK_BELOW = 1.0, CL_HISTORY_KEEP = 60, CL_VIEW_MODES = ['card', 'rep', 'move'];
 function clShuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// (learn2) the side + attack direction in plain words; one logged try in the TEST report
+function clViewText(mirror, flip) { return (mirror ? 'other side (top \u2194 bottom)' : "card's side") + ' \u00b7 ' + (flip ? 'attacking LEFT \u2190' : 'attacking RIGHT \u2192'); }
+function clTryText(k, e, word = 'try') {
+  const v = clViewText(e.mirror, e.flip);
+  if (e.ok) return `${word} ${k} \u2713 clean \u00b7 ${v}`;
+  return `${word} ${k} \u2717 ${e.head || 'MISS'}` + (e.detail ? `: ${e.detail}` : '') + ` \u00b7 ${v}`;
+}
 function makeLearnSession(kind, cards, opts = {}) {
   if (kind !== 'learn' && kind !== 'test') throw new Error('kind');
-  const S = { kind, scope: opts.scope || 'card', reps: Math.max(1, opts.reps | 0 || 5), triesN: Math.max(1, opts.tries | 0 || 3), i: 0,
+  const reps = Math.max(1, opts.reps | 0 || 15);
+  const S = { kind, scope: opts.scope || 'card', reps, needClean: Math.max(1, Math.min(opts.need | 0 || 10, reps)), triesN: Math.max(1, opts.tries | 0 || 3), i: 0,
     cards: cards.filter(c => c.steps && c.steps.length), leftOut: cards.filter(c => !(c.steps && c.steps.length)),
-    clean: {}, miss: {}, tries: {}, seq: {}, skipped: new Set(), last: null, started: opts.started || new Date().toISOString().slice(0, 16).replace('T', ' '), saved: false };
+    clean: {}, miss: {}, tries: {}, seq: {}, log: {}, skipped: new Set(), last: null, started: opts.started || new Date().toISOString().slice(0, 16).replace('T', ' '), saved: false,
+    sideMode: CL_VIEW_MODES.includes(opts.side) ? opts.side : 'card', attMode: CL_VIEW_MODES.includes(opts.att) ? opts.att : 'card' };
   if (kind === 'test') (opts.shuffle || clShuffle)(S.cards);
-  S.cards.forEach(c => { S.clean[c.id] = 0; S.miss[c.id] = 0; S.tries[c.id] = 0; S.seq[c.id] = []; });
+  S.cards.forEach(c => { S.clean[c.id] = 0; S.miss[c.id] = 0; S.tries[c.id] = 0; S.seq[c.id] = []; S.log[c.id] = []; });
   S.phase = S.cards.length ? 'wait' : 'end';
+  const base = opts.base || [false, false], pick = opts.pick || (() => Math.random() < 0.5);
+  S.base = [!!base[0], !!base[1]]; S.view = S.base.slice();
+  S.randomized = () => S.sideMode !== 'card' || S.attMode !== 'card';
+  const newView = newMove => {
+    let [m, f] = S.view;
+    if (S.sideMode === 'rep' || (S.sideMode === 'move' && newMove)) m = pick();
+    if (S.attMode === 'rep' || (S.attMode === 'move' && newMove)) f = pick();
+    S.view = [!!m, !!f];
+  };
+  newView(true);
+  S.setView = (m, f) => { S.view = [!!m, !!f]; };
   S.card = () => (S.cards.length && S.i < S.cards.length ? S.cards[S.i] : null);
   S.curId = () => { const c = S.card(); return c ? c.id : null; };
   S.need = () => (S.kind === 'learn' ? S.reps : S.triesN);
-  S.doneN = () => { const id = S.curId(); return id == null ? 0 : (S.kind === 'learn' ? S.clean[id] : S.tries[id]); };
+  S.doneN = () => { const id = S.curId(); return id == null ? 0 : S.tries[id]; };
+  S.learned = id => { id = id || S.curId(); return (S.tries[id] || 0) >= S.reps && (S.clean[id] || 0) >= S.needClean; };
   S.arm = () => { if (S.phase !== 'wait' || !S.card()) return false; S.phase = 'rep'; return true; };
   S.cancelRep = () => { if (S.phase !== 'rep') return false; S.phase = 'wait'; S.last = { cancel: true }; return true; };
-  const advance = () => { S.i++; if (S.i >= S.cards.length) { S.i = S.cards.length - 1; S.phase = 'end'; return 'end'; } S.phase = 'wait'; return 'next'; };
+  const advance = () => { S.i++; if (S.i >= S.cards.length) { S.i = S.cards.length - 1; S.phase = 'end'; return 'end'; } S.phase = 'wait'; newView(true); return 'next'; };
   S.result = (ok, head = '', detail = '') => {
     if (S.phase !== 'rep') return null;
-    const id = S.curId(); S.last = { ok: !!ok, head, detail }; S.seq[id].push(!!ok); S.phase = 'wait';
-    if (S.kind === 'learn') { if (ok) S.clean[id]++; else S.miss[id]++; return S.clean[id] >= S.reps ? advance() : 'rep'; }
-    S.tries[id]++; if (ok) S.clean[id]++; else S.miss[id]++;
-    return S.tries[id] >= S.triesN ? advance() : 'rep';
+    const id = S.curId(); ok = !!ok;
+    S.last = { ok, head, detail, mirror: S.view[0], flip: S.view[1] }; S.seq[id].push(ok);
+    S.log[id].push({ ok, head: ok ? '' : head, detail: ok ? '' : detail, mirror: S.view[0], flip: S.view[1] });
+    S.phase = 'wait'; S.tries[id]++; if (ok) S.clean[id]++; else S.miss[id]++;
+    if (S.kind === 'learn' ? S.learned(id) : S.tries[id] >= S.triesN) return advance();
+    newView(false); return 'rep';
   };
   S.skip = () => {
     if (S.phase === 'end' || !S.card()) return null;
     if (S.kind === 'test' && S.tries[S.curId()] < S.triesN) S.skipped.add(S.curId());
     S.phase = 'wait'; S.last = null; return advance();
   };
-  S.back = () => { if (S.kind !== 'learn' || S.phase === 'end' || S.i === 0) return false; S.i--; S.phase = 'wait'; S.last = null; return true; };
+  S.back = () => { if (S.kind !== 'learn' || S.phase === 'end' || S.i === 0) return false; S.i--; S.phase = 'wait'; S.last = null; newView(true); return true; };
   // texts: leave = how to leave ('Ctrl+Alt+Esc' on the overlay, 'Esc' here), noPad = the line when there is no controller
   S.status = (padOk = true, leave = 'Esc', noPad = 'no controller: plug it in, then R1 + L1') => {
     const n = S.cards.length;
@@ -4009,35 +4032,40 @@ function makeLearnSession(kind, cards, opts = {}) {
       const weak = S.weakIds().length;
       return ['TEST DONE', (weak ? `R1 + L1 = LEARN the ${weak} weak move${weak !== 1 ? 's' : ''}` : 'all clean · R1 + L1 = test again') + ` · ${leave} = leave`];
     }
-    const word = S.kind === 'learn' ? 'rep' : 'try', k = Math.min(S.doneN() + 1, S.need());
-    let head = `${S.kind === 'learn' ? 'LEARN' : 'TEST'} · Move ${S.i + 1}/${n} · ${word} ${k}/${S.need()}`;
-    if (S.kind === 'learn' && S.miss[S.curId()]) head += ` · ${S.miss[S.curId()]} miss`;
+    let head;
+    if (S.kind === 'learn') {
+      const done = S.doneN(), cl = S.clean[S.curId()] || 0;
+      head = done < S.reps ? `LEARN · Move ${S.i + 1}/${n} · rep ${done + 1}/${S.reps} · ${cl} clean (need ${S.needClean})`
+        : `LEARN · Move ${S.i + 1}/${n} · rep ${done}/${S.reps} · ${cl} clean (need ${S.needClean}) · keep going`;
+    } else head = `TEST · Move ${S.i + 1}/${n} · try ${Math.min(S.doneN() + 1, S.need())}/${S.need()}`;
     if (S.phase === 'rep') return [head, 'GO: do the move · R1 + L1 = cancel this rep'];
     return [head, padOk ? 'open space first, then R1 + L1 = go' : noPad];
   };
   S.lastText = () => {
     const L = S.last; if (!L) return [null, null];
     if (L.cancel) return ['cancel', 'Rep cancelled: not counted'];
-    if (L.ok) return ['ok', S.kind === 'learn' ? '\u2713 CLEAN: counted' : '\u2713 CLEAN'];
-    return ['miss', '\u2717 ' + L.head + (L.detail ? ': ' + L.detail : '') + (S.kind === 'learn' ? ' (not counted)' : '')];
+    if (L.ok) return ['ok', '\u2713 CLEAN'];
+    const judged = S.kind === 'test' ? ' \u00b7 judged for: ' + clViewText(L.mirror, L.flip) : '';
+    return ['miss', '\u2717 ' + L.head + (L.detail ? ': ' + L.detail : '') + (S.kind === 'learn' ? ' (not clean)' : '') + judged];
   };
   S.score = id => (S.tries[id] ? S.clean[id] / S.tries[id] : 0);
   S.results = () => {
     const order = {}; S.cards.forEach((c, n) => { order[c.id] = n; });
-    const rows = S.cards.map(c => ({ id: c.id, title: c.title || c.id, clean: S.clean[c.id], tries: S.tries[c.id], skipped: S.skipped.has(c.id) }));
+    const rows = S.cards.map(c => ({ id: c.id, title: c.title || c.id, clean: S.clean[c.id], tries: S.tries[c.id], skipped: S.skipped.has(c.id), log: S.log[c.id].map(e => Object.assign({}, e)) }));
     const key = r => [r.skipped ? 0 : 1, r.tries ? r.clean / r.tries : 0, order[r.id]];
     return rows.sort((a, b) => { const x = key(a), y = key(b); for (let q = 0; q < 3; q++) if (x[q] !== y[q]) return x[q] - y[q]; return 0; });
   };
   S.finishedRows = () => S.results().filter(r => r.skipped || r.tries >= S.triesN);
   S.weakIds = () => S.results().filter(r => r.skipped || (r.tries && r.clean / r.tries < CL_WEAK_BELOW)).map(r => r.id);
   S.endLines = () => {
-    if (S.kind === 'learn') return S.cards.map(c => [`${S.clean[c.id]}/${S.reps} clean · ${S.miss[c.id]} miss  ${c.title || c.id}`, S.clean[c.id] >= S.reps ? 'ok' : 'dim']);
+    if (S.kind === 'learn') return S.cards.map(c => [`${S.clean[c.id]} clean of ${S.tries[c.id]} reps (need ${S.needClean})  ${c.title || c.id}`, S.learned(c.id) ? 'ok' : 'dim']);
     const rows = S.results(), totC = rows.reduce((a, r) => a + r.clean, 0), totT = rows.reduce((a, r) => a + Math.max(r.tries, r.skipped ? S.triesN : 0), 0);
     const out = [[`Score ${totC}/${totT}` + (totT ? ` (${clPyRound(100 * totC / totT)}%)` : '') + ' · weakest first', 'head']];
     rows.forEach(r => {
       if (r.skipped) { out.push([`skipped  ${r.title}`, 'bad']); return; }
       const s = r.tries ? r.clean / r.tries : 0;
       out.push([`${r.clean}/${r.tries}  ${r.title}`, s >= CL_WEAK_BELOW ? 'ok' : (s > 0 ? 'weak' : 'bad')]);
+      r.log.forEach((e, k) => out.push(['   ' + clTryText(k + 1, e), e.ok ? 'dim' : 'bad']));
     });
     return out;
   };
@@ -4048,8 +4076,8 @@ function clPyRound(x) { const f = Math.floor(x); return x - f === 0.5 ? (f % 2 =
 function clHistNorm(h) { if (!h || typeof h !== 'object' || Array.isArray(h)) h = {}; h.version = 1; if (!Array.isArray(h.tests)) h.tests = []; if (!h.last || typeof h.last !== 'object') h.last = {}; return h; }
 function clHistAdd(h, S) {
   const rows = S.finishedRows(); if (!rows.length) return [];
-  h = clHistNorm(h); h.tests.push({ when: S.started, scope: S.scope, tries: S.triesN, moves: rows }); h.tests.splice(0, Math.max(0, h.tests.length - CL_HISTORY_KEEP));
-  rows.forEach(r => { h.last[r.id] = { clean: r.clean, tries: r.tries, skipped: r.skipped, when: S.started, title: r.title }; });
+  h = clHistNorm(h); h.tests.push({ when: S.started, scope: S.scope, tries: S.triesN, side: S.sideMode, attack: S.attMode, moves: rows }); h.tests.splice(0, Math.max(0, h.tests.length - CL_HISTORY_KEEP));
+  rows.forEach(r => { h.last[r.id] = { clean: r.clean, tries: r.tries, skipped: r.skipped, when: S.started, title: r.title, log: r.log }; });
   return rows;
 }
 function clWeakIds(h, known) {
@@ -4061,15 +4089,21 @@ function clWeakIds(h, known) {
   });
   return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);   // stable: same score keeps insertion order (as Python's sorted)
 }
-if (typeof module !== 'undefined') module.exports = { makeLearnSession, clShuffle, clHistNorm, clHistAdd, clWeakIds, CL_WEAK_BELOW };
+if (typeof module !== 'undefined') module.exports = { makeLearnSession, clShuffle, clHistNorm, clHistAdd, clWeakIds, clViewText, clTryText, CL_WEAK_BELOW, CL_VIEW_MODES };
 /*CL_CORE_END*/
 
 // ---- the page part ----------------------------------------------------------------------------------------------------
 const CLK = 'comboCardsLearn_v1', CLK_H = 'comboCardsLearnHistory_v1';
-const CL = { S: null, pick: null, back: null, boxKey: '', set: { reps: 5, tries: 3, scope: 'favs' }, rnd: Math.random, internal: false };
+const CL = { S: null, pick: null, back: null, boxKey: '', set: { reps: 15, clean: 10, tries: 3, scope: 'favs', side: 'card', att: 'card', repsSet: false }, rnd: Math.random, internal: false };
+const CL_VIEW_CHOICES = [['card', 'As the card is when I start'], ['rep', 'Random each rep / try'], ['move', 'Random each move']];
 const CL_SCOPES = [['card', 'This card'], ['favs', '★ Favourites'], ['enabled', 'All ticked cards'], ['weak', 'Weak moves (last tests)']];
 function clLoadSet() { try { Object.assign(CL.set, JSON.parse(localStorage.getItem(CLK) || '{}') || {}); } catch (e) {}
-  CL.set.reps = Math.max(1, Math.min(20, CL.set.reps | 0 || 5)); CL.set.tries = Math.max(1, Math.min(10, CL.set.tries | 0 || 3)); }
+  if (CL.set.reps === 5 && !CL.set.repsSet) CL.set.reps = 15;          // (learn2) the old default 5 he never changed -> 15
+  clFixSet(); }
+function clFixSet() {   // (learn2) the ranges; clean never more than reps
+  const S = CL.set; S.reps = Math.max(1, Math.min(30, S.reps | 0 || 15)); S.clean = Math.max(1, Math.min(30, S.clean | 0 || 10, S.reps));
+  S.tries = Math.max(1, Math.min(10, S.tries | 0 || 3)); if (!CL_VIEW_MODES.includes(S.side)) S.side = 'card'; if (!CL_VIEW_MODES.includes(S.att)) S.att = 'card'; S.repsSet = !!S.repsSet;
+}
 function clSaveSet() { try { localStorage.setItem(CLK, JSON.stringify(CL.set)); } catch (e) {} }
 function clHist() { try { return clHistNorm(JSON.parse(localStorage.getItem(CLK_H) || 'null')); } catch (e) { return clHistNorm(null); } }
 function clScopeCards(scope) {   // READ ONLY: CCUI.s.fav_ids / enabled_ids are never written here
@@ -4101,12 +4135,22 @@ function clScopeCards(scope) {   // READ ONLY: CCUI.s.fav_ids / enabled_ids are 
   .cltest{font-size:18px;line-height:1.45} .cltest .m{color:${CCC.YEL};font-weight:700;font-size:22px;letter-spacing:3px} .cltest .d{color:${CCC.DIM};font-size:15px}
   .clend .clhd{font-weight:700;font-size:30px} .clend .sv{color:${CCC.DIM};font-size:13.5px}
   .clend .rows div{font-size:17px;margin:0 0 6px;line-height:1.3} .clend .ok{color:${CCC.GRN}} .clend .weak{color:${CCC.ORA}} .clend .bad{color:${CCC.RED}} .clend .dim{color:${CCC.DIM}} .clend .head{color:${CCC.YEL};font-weight:700}
-  .ccbtns button.cl{color:${CCC.YEL}}`;
+  .ccbtns button.cl{color:${CCC.YEL}}
+  .clsets{border-top:1px solid #30363d;margin-top:8px;padding-top:6px} .clsets .clsh{color:${CCC.YEL};font-weight:700;font-size:17px}
+  .clsets .row{margin:6px 0 0;font-size:15px;color:#fff} .clsets .row select{font-size:15px;margin-left:6px} .clsets .hp{color:${CCC.DIM};font-size:13px}
+  .clend .rows div.sub{padding-left:18px;font-size:15px;margin-bottom:3px}
+  .clview{color:${CCC.ORA};font-weight:700;font-size:15px;margin:0 0 4px}`;
   document.head.appendChild(st);
   clLoadSet();
   $('ccCard').addEventListener('change', e => {
-    if (e.target.id === 'clReps') { CL.set.reps = +e.target.value; clSaveSet(); ccRender(); }
-    if (e.target.id === 'clTries') { CL.set.tries = +e.target.value; clSaveSet(); ccRender(); }
+    const id = e.target.id, v = e.target.value;
+    if (!/^cl(Reps|Clean|Tries|Side|Att)$/.test(id)) return;
+    if (id === 'clReps') { if (+v !== CL.set.reps) CL.set.repsSet = true; CL.set.reps = +v; }
+    if (id === 'clClean') CL.set.clean = +v;
+    if (id === 'clTries') CL.set.tries = +v;
+    if (id === 'clSide') CL.set.side = v;
+    if (id === 'clAtt') CL.set.att = v;
+    clFixSet(); clSaveSet(); ccRender();
   });
   document.addEventListener('keydown', e => {
     if (combo !== 'cc' || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target.tagName || ''))) return;
@@ -4126,15 +4170,19 @@ function clPickMove(d) { const p = CL.pick, n = p.opts.length; for (let q = 0; q
 function clStart(kind, scope, cards, remember = true) {
   cards = (cards || clScopeCards(scope)).filter(c => c && c.steps && c.steps.length); CL.pick = null;
   if (!cards.length) { clToast('No card with steps there'); return ccRender(), false; }
-  if (!CL.S) CL.back = { card: CCUI.cur ? CCUI.cur.id : null, info: CCUI.info };
+  if (!CL.S) CL.back = { card: CCUI.cur ? CCUI.cur.id : null, info: CCUI.info, mirror: !!CCUI.s.mirror, flip: !!CCUI.s.flip, restoreView: false };
   if (remember) { CL.set.scope = scope; clSaveSet(); }
   CCUI.ck.cancel();
-  CL.S = makeLearnSession(kind, cards, { reps: CL.set.reps, tries: CL.set.tries, scope, shuffle: a => clShuffle(a, CL.rnd) });
+  const plain = CL.set.side === 'card' && CL.set.att === 'card', b = CL.back;
+  CL.S = makeLearnSession(kind, cards, { reps: CL.set.reps, need: CL.set.clean, tries: CL.set.tries, scope, shuffle: a => clShuffle(a, CL.rnd),
+    side: CL.set.side, att: CL.set.att, base: plain ? [!!CCUI.s.mirror, !!CCUI.s.flip] : [b.mirror, b.flip], pick: () => CL.rnd() < 0.5 });
+  if (CL.S.randomized()) b.restoreView = true;      // random sides / directions: leaving puts his own back
   CCUI.info = false; document.body.classList.add('clmode');
   clToast(`${kind === 'learn' ? 'LEARN' : 'TEST'}: ${CL.S.cards.length} move${CL.S.cards.length !== 1 ? 's' : ''}`);
   clSync(); return true;
 }
-function clSync() { const S = CL.S; CCUI.cur = S.cards[Math.min(S.i, S.cards.length - 1)]; CCUI.free = 0; CCUI.freeOk = null; CCUI.trail = []; CL.boxKey = ''; ccRenderAll(); }
+function clSync() { const S = CL.S; CCUI.cur = S.cards[Math.min(S.i, S.cards.length - 1)]; CCUI.free = 0; CCUI.freeOk = null; CCUI.trail = []; CL.boxKey = ''; clApplyView(); ccRenderAll(); }
+function clApplyView() { const S = CL.S; if (S) { CCUI.s.mirror = S.view[0]; CCUI.s.flip = S.view[1]; } }   // (learn2) shown AND judged
 function clSaveTest(S) {
   S.saved = true; const h = clHist(), rows = clHistAdd(h, S);
   if (rows.length) try { localStorage.setItem(CLK_H, JSON.stringify(h)); } catch (e) {}
@@ -4146,6 +4194,11 @@ function clExit() {
   CCUI.ck.cancel(); const b = CL.back || {};
   CL.S = null; CL.pick = null; CL.back = null; document.body.classList.remove('clmode');
   CCUI.cur = ccById(b.card) || CCUI.cur; CCUI.info = !!b.info; CCUI.free = 0; CCUI.trail = [];
+  if (b.restoreView) {   // (learn2) his own side + direction back (saved only if the page had saved settings: nothing else is written)
+    CCUI.s.mirror = b.mirror; CCUI.s.flip = b.flip;
+    let had = false; try { had = localStorage.getItem(CCK) !== null; } catch (e) {}
+    if (had) ccSave();
+  }
   clToast(`Left ${S.kind === 'learn' ? 'Learn' : 'Test'}`); ccRenderAll();
 }
 function clCheck() {   // R1 + L1 / Ready / Space in a mode
@@ -4164,6 +4217,7 @@ function clResult(res) {
   const S = CL.S; if (!S || S.phase !== 'rep') return;
   const [h, d] = ccExplain(res), ev = S.result(res.ok, h, d);
   if (ev === 'next' || ev === 'end') { CCUI.ck.cancel(); if (ev === 'end' && S.kind === 'test') clSaveTest(S); clToast(ev === 'end' ? (S.kind === 'learn' ? 'LEARN DONE' : 'TEST DONE') : `${res.ok ? '✓ ' : ''}Next move ${S.i + 1}/${S.cards.length}`); clSync(); }
+  else if (S.randomized()) clSync();     // a random side / direction each rep: show the next one
   else clRefresh();
 }
 function clNav(act) {
@@ -4210,7 +4264,9 @@ ccDo = function (act) {
     if (act === 'info' && CL.S.kind === 'test') return clToast('No info page during the TEST');
     if (act === 'cards') { clToast('Leave Learn / Test first (Esc)'); return; }
     if ((act === 'mirror' || act === 'flip') && CL.S.phase === 'rep') CL.S.cancelRep();
-    const r = _ccDoCL(act); clRefresh(); return r;
+    const r = _ccDoCL(act);
+    if (act === 'mirror' || act === 'flip') CL.S.setView(CCUI.s.mirror, CCUI.s.flip);   // his own press: shown and judged from now on
+    clRefresh(); return r;
   }
   if (act === 'clready' || act === 'clskip') return;
   return _ccDoCL(act);
@@ -4232,7 +4288,7 @@ ccRender = function () {
       const head = S.kind === 'learn' ? 'LEARN DONE' : 'TEST RESULT', col = S.kind === 'learn' ? CCC.GRN : CCC.YEL;
       [...card.children].forEach(el => { if (el.id !== 'ccBan' && !el.classList.contains('ccbtns')) el.remove(); });
       card.insertAdjacentHTML('afterbegin', `<div class="clend"><div class="clhd" style="color:${col}">${head}</div>${S.kind === 'test' && S.saved ? '<div class="sv">Saved: the next Learn… offers "Weak moves".</div>' : ''}`
-        + `<hr class="cchr"><div class="rows">${S.endLines().map(([t, k]) => `<div class="${k}">${ccEsc(ccTxt(t, ccView()))}</div>`).join('')}</div></div>`);
+        + `<hr class="cchr"><div class="rows">${S.endLines().map(([t, k]) => `<div class="${k}${t.startsWith('   ') ? ' sub' : ''}">${ccEsc(ccTxt(t.trim(), ccView()))}</div>`).join('')}</div></div>`);
     } else if (S.kind === 'test') {
       card.querySelectorAll('.ccbody, .cckey, .cclines').forEach(el => { const p = el.previousElementSibling; if (el.classList.contains('cckey') && p && p.classList.contains('cchr')) p.remove(); el.remove(); });
       const id = S.curId(), marks = S.seq[id].map(ok => ok ? '✓' : '✗').concat(Array(Math.max(0, S.triesN - S.tries[id])).fill('○')).join(' ');
@@ -4246,10 +4302,9 @@ ccRender = function () {
     const p = CL.pick, learn = p.kind === 'learn';
     card.insertAdjacentHTML('beforeend', `<div class="clpick"><div class="clh">${learn ? 'LEARN' : 'TEST'}: which moves?</div>`
       + `<div class="cltabs"><button data-act="clkind:learn" class="${learn ? 'on' : ''}">🎓 Learn</button><button data-act="clkind:test" class="${learn ? '' : 'on'}">📝 Test</button></div>`
-      + `<div class="cli">${learn ? `${CL.set.reps} clean reps per move. A rep starts ONLY when you press R1 + L1 (or Ready).` : `${CL.set.tries} tries per move, shuffled, name only. Each try starts with R1 + L1 (or Ready).`}</div>`
+      + `<div class="cli">${learn ? `${CL.set.reps} reps per move, at least ${CL.set.clean} clean. A rep starts ONLY when you press R1 + L1 (or Ready).` : `${CL.set.tries} tries per move, shuffled, name only. Each try starts with R1 + L1 (or Ready).`}</div>`
       + p.opts.map((o, i) => `<button class="clopt${i === p.sel ? ' on' : ''}" data-act="pick:${o.key}"${o.n ? '' : ' disabled'}>${i === p.sel ? '▶ ' : ''}${ccEsc(o.label)} (${o.n})</button>`).join('')
-      + `<div class="clset"><label>Learn: clean reps per move <select id="clReps">${Array.from({ length: 20 }, (_, i) => i + 1).map(v => `<option${v === CL.set.reps ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`
-      + `<label>Test: tries per move <select id="clTries">${Array.from({ length: 10 }, (_, i) => i + 1).map(v => `<option${v === CL.set.tries ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>`
+      + clSettingsHtml()
       + `<div class="ccbtns" style="grid-template-columns:2fr 1fr"><button data-act="clgo" class="on">Start</button><button data-act="clclose">Close</button></div>`
       + `<div class="clhint">◀ ▶ (D-pad / arrows) pick · R1 + L1, Enter or tap = start · Esc = close</div></div>`);
   }
@@ -4262,16 +4317,26 @@ ccUpdate = function () {
     clUpdateBox();
   }
 };
+function clSettingsHtml() {   // (learn2) the Learn / Test settings (stored in this browser only)
+  const num = (id, max, val) => `<select id="${id}">${Array.from({ length: max }, (_, i) => i + 1).map(v => `<option${v === val ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
+  const vw = (id, val) => `<select id="${id}">${CL_VIEW_CHOICES.map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<div class="clsets"><div class="clsh">⚙ Learn / Test settings</div>`
+    + `<div class="row">Learn: reps per move ${num('clReps', 30, CL.set.reps)}</div><div class="hp">Default 15. Every R1 + L1 attempt is a rep, clean or miss (a cancelled one is not).</div>`
+    + `<div class="row">Learn: clean reps needed ${num('clClean', CL.set.reps, CL.set.clean)}</div><div class="hp">Default 10, never more than the reps. Fewer clean after all the reps = keep going.</div>`
+    + `<div class="row">Test: tries per move ${num('clTries', 10, CL.set.tries)}</div><div class="hp">Default 3. The report lists every try and what went wrong.</div>`
+    + `<div class="row">Side (top ↔ bottom) ${vw('clSide', CL.set.side)}</div><div class="hp">Random: the card says the side before each rep and judges exactly that.</div>`
+    + `<div class="row">Attack direction ${vw('clAtt', CL.set.att)}</div><div class="hp">Leaving Learn / Test puts your own side and direction back.</div></div>`;
+}
 function clUpdateBox() {
   const S = CL.S, el = $('clBox'); if (!S || !el) return;
   const K = CCUI.ck, pn = !!CCUI.pad, msg = CCUI.msg && performance.now() - CCUI.msgT < 2500 ? CCUI.msg : '';
-  const key = `${S.phase}|${S.i}|${S.doneN()}|${K.state}|${K.cur}|${pn}|${msg}|${JSON.stringify(S.last)}`;
+  const key = `${S.phase}|${S.i}|${S.doneN()}|${K.state}|${K.cur}|${pn}|${msg}|${JSON.stringify(S.last)}|${S.view}`;
   if (key === CL.boxKey) return; CL.boxKey = key;
   let [head, det] = S.status(pn, 'Esc', 'no controller: press any pad button, use 👆 Screen touch, or tap Ready');
   if (S.phase === 'rep' && K.state === 'checking' && K.steps) det = S.kind === 'learn' ? `GO · step ${K.cur + 1} of ${K.n}: ${K.steps[K.cur].clk} · R1 + L1 = cancel` : 'GO: from memory · R1 + L1 = cancel';
   const [lk, lt] = S.phase !== 'end' ? S.lastText() : [null, null], cls = S.phase === 'end' ? 'clean' : S.phase === 'rep' ? 'checking' : 'wait';
   const ready = S.phase === 'wait' ? '✅ Ready — go (R1 + L1)' : S.phase === 'rep' ? '■ Cancel this rep (R1 + L1)' : (S.kind === 'learn' ? '📝 Test these moves (R1 + L1)' : (S.weakIds().length ? `🎓 Learn the ${S.weakIds().length} weak moves (R1 + L1)` : '📝 Test again (R1 + L1)'));
-  el.innerHTML = `<div class="ccbox cl ${cls}"><div class="h">${ccEsc(head)}</div><div class="t${S.phase === 'wait' ? ' w' : ''}">${ccEsc(det)}</div>${lt ? `<div class="t l ${lk}">${ccEsc(lt)}</div>` : ''}</div>`
+  el.innerHTML = (S.phase !== 'end' ? `<div class="clview">${ccEsc(clViewText(S.view[0], S.view[1]))}</div>` : '') + `<div class="ccbox cl ${cls}"><div class="h">${ccEsc(head)}</div><div class="t${S.phase === 'wait' ? ' w' : ''}">${ccEsc(det)}</div>${lt ? `<div class="t l ${lk}">${ccEsc(lt)}</div>` : ''}</div>`
     + `<button class="clready ${S.phase}" data-act="clready">${ready}</button>`
     + `<div class="ccline">${S.phase !== 'end' ? '<button class="ccgo" data-act="clskip">Skip move (K)</button>' : ''}<button class="ccgo" data-act="clexit" style="border-color:#30363d;color:#c9d1d9">Leave (Esc)</button></div>`
     + (msg ? `<div class="ccline m">${ccEsc(msg)}</div>` : '');
