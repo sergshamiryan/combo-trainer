@@ -3960,5 +3960,338 @@ setCombo = function (c) {
   ccRenderAll(); ccPrompt();
 };
 </script>
+<script>
+/*CC_LEARN_BEGIN*/
+// =====================================================================================================================
+// 🎓 Cards: LEARN / TEST (2026-12-29). The overlay's Learn / Test modes (learnmode.py) in the Cards (cheat sheet) mode.
+// Additions only (wraps ccRender / ccUpdate / ccFeed / ccDo / ccShow / ccPrompt / setCombo). The judge is untouched: the same
+// makeCardChecker / makeCardDetector as the Cards mode (= the overlay's padcheck). Only one thing differs from the plain Cards check:
+// after a rep the next rep is NOT armed by itself: it starts only with R1 + L1 (or the Ready button / Space).
+// Scope: this card / ★ favourites / all ticked cards / weak moves (from the last tests). Favourites and ticks are only READ.
+// =====================================================================================================================
+/*CL_CORE_BEGIN*/
+// learnmode.Session, 1:1 (same phases, counts, order, texts). opts.shuffle(arr) shuffles in place for a TEST (default: Fisher-Yates).
+const CL_WEAK_BELOW = 1.0, CL_HISTORY_KEEP = 60;
+function clShuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function makeLearnSession(kind, cards, opts = {}) {
+  if (kind !== 'learn' && kind !== 'test') throw new Error('kind');
+  const S = { kind, scope: opts.scope || 'card', reps: Math.max(1, opts.reps | 0 || 5), triesN: Math.max(1, opts.tries | 0 || 3), i: 0,
+    cards: cards.filter(c => c.steps && c.steps.length), leftOut: cards.filter(c => !(c.steps && c.steps.length)),
+    clean: {}, miss: {}, tries: {}, seq: {}, skipped: new Set(), last: null, started: opts.started || new Date().toISOString().slice(0, 16).replace('T', ' '), saved: false };
+  if (kind === 'test') (opts.shuffle || clShuffle)(S.cards);
+  S.cards.forEach(c => { S.clean[c.id] = 0; S.miss[c.id] = 0; S.tries[c.id] = 0; S.seq[c.id] = []; });
+  S.phase = S.cards.length ? 'wait' : 'end';
+  S.card = () => (S.cards.length && S.i < S.cards.length ? S.cards[S.i] : null);
+  S.curId = () => { const c = S.card(); return c ? c.id : null; };
+  S.need = () => (S.kind === 'learn' ? S.reps : S.triesN);
+  S.doneN = () => { const id = S.curId(); return id == null ? 0 : (S.kind === 'learn' ? S.clean[id] : S.tries[id]); };
+  S.arm = () => { if (S.phase !== 'wait' || !S.card()) return false; S.phase = 'rep'; return true; };
+  S.cancelRep = () => { if (S.phase !== 'rep') return false; S.phase = 'wait'; S.last = { cancel: true }; return true; };
+  const advance = () => { S.i++; if (S.i >= S.cards.length) { S.i = S.cards.length - 1; S.phase = 'end'; return 'end'; } S.phase = 'wait'; return 'next'; };
+  S.result = (ok, head = '', detail = '') => {
+    if (S.phase !== 'rep') return null;
+    const id = S.curId(); S.last = { ok: !!ok, head, detail }; S.seq[id].push(!!ok); S.phase = 'wait';
+    if (S.kind === 'learn') { if (ok) S.clean[id]++; else S.miss[id]++; return S.clean[id] >= S.reps ? advance() : 'rep'; }
+    S.tries[id]++; if (ok) S.clean[id]++; else S.miss[id]++;
+    return S.tries[id] >= S.triesN ? advance() : 'rep';
+  };
+  S.skip = () => {
+    if (S.phase === 'end' || !S.card()) return null;
+    if (S.kind === 'test' && S.tries[S.curId()] < S.triesN) S.skipped.add(S.curId());
+    S.phase = 'wait'; S.last = null; return advance();
+  };
+  S.back = () => { if (S.kind !== 'learn' || S.phase === 'end' || S.i === 0) return false; S.i--; S.phase = 'wait'; S.last = null; return true; };
+  // texts: leave = how to leave ('Ctrl+Alt+Esc' on the overlay, 'Esc' here), noPad = the line when there is no controller
+  S.status = (padOk = true, leave = 'Esc', noPad = 'no controller: plug it in, then R1 + L1') => {
+    const n = S.cards.length;
+    if (S.phase === 'end') {
+      if (S.kind === 'learn') return ['LEARN DONE', `${n} move${n !== 1 ? 's' : ''} learned · R1 + L1 = TEST them · ${leave} = leave`];
+      const weak = S.weakIds().length;
+      return ['TEST DONE', (weak ? `R1 + L1 = LEARN the ${weak} weak move${weak !== 1 ? 's' : ''}` : 'all clean · R1 + L1 = test again') + ` · ${leave} = leave`];
+    }
+    const word = S.kind === 'learn' ? 'rep' : 'try', k = Math.min(S.doneN() + 1, S.need());
+    let head = `${S.kind === 'learn' ? 'LEARN' : 'TEST'} · Move ${S.i + 1}/${n} · ${word} ${k}/${S.need()}`;
+    if (S.kind === 'learn' && S.miss[S.curId()]) head += ` · ${S.miss[S.curId()]} miss`;
+    if (S.phase === 'rep') return [head, 'GO: do the move · R1 + L1 = cancel this rep'];
+    return [head, padOk ? 'open space first, then R1 + L1 = go' : noPad];
+  };
+  S.lastText = () => {
+    const L = S.last; if (!L) return [null, null];
+    if (L.cancel) return ['cancel', 'Rep cancelled: not counted'];
+    if (L.ok) return ['ok', S.kind === 'learn' ? '\u2713 CLEAN: counted' : '\u2713 CLEAN'];
+    return ['miss', '\u2717 ' + L.head + (L.detail ? ': ' + L.detail : '') + (S.kind === 'learn' ? ' (not counted)' : '')];
+  };
+  S.score = id => (S.tries[id] ? S.clean[id] / S.tries[id] : 0);
+  S.results = () => {
+    const order = {}; S.cards.forEach((c, n) => { order[c.id] = n; });
+    const rows = S.cards.map(c => ({ id: c.id, title: c.title || c.id, clean: S.clean[c.id], tries: S.tries[c.id], skipped: S.skipped.has(c.id) }));
+    const key = r => [r.skipped ? 0 : 1, r.tries ? r.clean / r.tries : 0, order[r.id]];
+    return rows.sort((a, b) => { const x = key(a), y = key(b); for (let q = 0; q < 3; q++) if (x[q] !== y[q]) return x[q] - y[q]; return 0; });
+  };
+  S.finishedRows = () => S.results().filter(r => r.skipped || r.tries >= S.triesN);
+  S.weakIds = () => S.results().filter(r => r.skipped || (r.tries && r.clean / r.tries < CL_WEAK_BELOW)).map(r => r.id);
+  S.endLines = () => {
+    if (S.kind === 'learn') return S.cards.map(c => [`${S.clean[c.id]}/${S.reps} clean · ${S.miss[c.id]} miss  ${c.title || c.id}`, S.clean[c.id] >= S.reps ? 'ok' : 'dim']);
+    const rows = S.results(), totC = rows.reduce((a, r) => a + r.clean, 0), totT = rows.reduce((a, r) => a + Math.max(r.tries, r.skipped ? S.triesN : 0), 0);
+    const out = [[`Score ${totC}/${totT}` + (totT ? ` (${clPyRound(100 * totC / totT)}%)` : '') + ' · weakest first', 'head']];
+    rows.forEach(r => {
+      if (r.skipped) { out.push([`skipped  ${r.title}`, 'bad']); return; }
+      const s = r.tries ? r.clean / r.tries : 0;
+      out.push([`${r.clean}/${r.tries}  ${r.title}`, s >= CL_WEAK_BELOW ? 'ok' : (s > 0 ? 'weak' : 'bad')]);
+    });
+    return out;
+  };
+  return S;
+}
+function clPyRound(x) { const f = Math.floor(x); return x - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(x); }
+// history (learnmode.load_history / save_test / weak_ids): {version, tests: [{when, scope, tries, moves: [rows]}], last: {id: {clean, tries, skipped, when, title}}}
+function clHistNorm(h) { if (!h || typeof h !== 'object' || Array.isArray(h)) h = {}; h.version = 1; if (!Array.isArray(h.tests)) h.tests = []; if (!h.last || typeof h.last !== 'object') h.last = {}; return h; }
+function clHistAdd(h, S) {
+  const rows = S.finishedRows(); if (!rows.length) return [];
+  h = clHistNorm(h); h.tests.push({ when: S.started, scope: S.scope, tries: S.triesN, moves: rows }); h.tests.splice(0, Math.max(0, h.tests.length - CL_HISTORY_KEEP));
+  rows.forEach(r => { h.last[r.id] = { clean: r.clean, tries: r.tries, skipped: r.skipped, when: S.started, title: r.title }; });
+  return rows;
+}
+function clWeakIds(h, known) {
+  const out = [];
+  Object.entries(clHistNorm(h).last).forEach(([id, v]) => {
+    if (known && !known.has(id)) return;
+    const t = v.tries || 0, s = (v.skipped || !t) ? 0 : (v.clean || 0) / t;
+    if (v.skipped || s < CL_WEAK_BELOW) out.push([s, id]);
+  });
+  return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);   // stable: same score keeps insertion order (as Python's sorted)
+}
+if (typeof module !== 'undefined') module.exports = { makeLearnSession, clShuffle, clHistNorm, clHistAdd, clWeakIds, CL_WEAK_BELOW };
+/*CL_CORE_END*/
+
+// ---- the page part ----------------------------------------------------------------------------------------------------
+const CLK = 'comboCardsLearn_v1', CLK_H = 'comboCardsLearnHistory_v1';
+const CL = { S: null, pick: null, back: null, boxKey: '', set: { reps: 5, tries: 3, scope: 'favs' }, rnd: Math.random, internal: false };
+const CL_SCOPES = [['card', 'This card'], ['favs', '★ Favourites'], ['enabled', 'All ticked cards'], ['weak', 'Weak moves (last tests)']];
+function clLoadSet() { try { Object.assign(CL.set, JSON.parse(localStorage.getItem(CLK) || '{}') || {}); } catch (e) {}
+  CL.set.reps = Math.max(1, Math.min(20, CL.set.reps | 0 || 5)); CL.set.tries = Math.max(1, Math.min(10, CL.set.tries | 0 || 3)); }
+function clSaveSet() { try { localStorage.setItem(CLK, JSON.stringify(CL.set)); } catch (e) {} }
+function clHist() { try { return clHistNorm(JSON.parse(localStorage.getItem(CLK_H) || 'null')); } catch (e) { return clHistNorm(null); } }
+function clScopeCards(scope) {   // READ ONLY: CCUI.s.fav_ids / enabled_ids are never written here
+  let out = [];
+  if (scope === 'card') out = CCUI.cur ? [CCUI.cur] : [];
+  else if (scope === 'favs') out = ccFavCards();
+  else if (scope === 'enabled') out = ccAll().filter(ccIsOn);
+  else if (scope === 'weak') { const ids = clWeakIds(clHist(), new Set(ccAll().map(c => c.id))); out = ids.map(ccById); }
+  return out.filter(c => c && c.steps && c.steps.length);
+}
+(function () {
+  const st = document.createElement('style');
+  st.textContent = `
+  #ccCard{position:relative}
+  .clpick{position:absolute;left:6px;right:6px;top:6px;z-index:5;background:#0b1220;border:3px solid ${CCC.YEL};box-shadow:4px 4px 0 #000;padding:10px 12px 12px;max-height:calc(100% - 12px);overflow:auto}
+  .clpick .clh{color:${CCC.YEL};font-weight:700;font-size:23px} .clpick .cli{color:${CCC.SOFT};font-size:14.5px;margin:2px 0 8px}
+  .cltabs{display:flex;gap:6px;margin:6px 0} .cltabs button{flex:1;background:#21262d;border:1px solid #30363d;color:#fff;font-weight:700;font-size:16px;padding:7px 4px;border-radius:0}
+  .cltabs button.on{background:#1d3557;border:2px solid ${CCC.BLUE};color:${CCC.YEL}}
+  .clopt{display:block;width:100%;text-align:left;background:#21262d;border:1px solid #30363d;color:#fff;font-size:18px;padding:9px 12px;margin:0 0 6px;border-radius:0;font-family:'Segoe UI',system-ui}
+  .clopt.on{background:#1d3557;border:2px solid ${CCC.BLUE};color:${CCC.YEL};font-weight:700} .clopt:disabled{color:${CCC.DIM}}
+  .clset{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14.5px;color:#fff;margin:6px 0} .clset select{font-size:15px}
+  .clhint{color:#79b8ff;font-size:13px;margin-top:4px}
+  .cccnt.cl{color:${CCC.YEL}}
+  body.clmode #ccBan{display:none}
+  .ccbox.cl.wait{border-color:${CCC.YEL};background:#2a2105} .ccbox.cl .t.w{font-weight:700}
+  .ccbox.cl .l{font-weight:700;margin-top:3px} .ccbox.cl .l.ok{color:#b6f5c8} .ccbox.cl .l.miss{color:#ffb4b4} .ccbox.cl .l.cancel{color:${CCC.ORA}}
+  .clready{display:block;width:100%;margin-top:6px;background:#1f5f2b;border:2px solid #7ee8a0;color:#fff;font-weight:700;font-size:20px;padding:12px 6px;border-radius:0;font-family:'Segoe UI',system-ui;touch-action:manipulation}
+  .clready.rep{background:#3b1114;border-color:${CCC.RED}} .clready.end{background:#10243f;border-color:${CCC.BLUE}}
+  .cltest{font-size:18px;line-height:1.45} .cltest .m{color:${CCC.YEL};font-weight:700;font-size:22px;letter-spacing:3px} .cltest .d{color:${CCC.DIM};font-size:15px}
+  .clend .clhd{font-weight:700;font-size:30px} .clend .sv{color:${CCC.DIM};font-size:13.5px}
+  .clend .rows div{font-size:17px;margin:0 0 6px;line-height:1.3} .clend .ok{color:${CCC.GRN}} .clend .weak{color:${CCC.ORA}} .clend .bad{color:${CCC.RED}} .clend .dim{color:${CCC.DIM}} .clend .head{color:${CCC.YEL};font-weight:700}
+  .ccbtns button.cl{color:${CCC.YEL}}`;
+  document.head.appendChild(st);
+  clLoadSet();
+  $('ccCard').addEventListener('change', e => {
+    if (e.target.id === 'clReps') { CL.set.reps = +e.target.value; clSaveSet(); ccRender(); }
+    if (e.target.id === 'clTries') { CL.set.tries = +e.target.value; clSaveSet(); ccRender(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (combo !== 'cc' || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target.tagName || ''))) return;
+    const k = { Escape: 'clexit', l: 'clpick:learn', L: 'clpick:learn', t: 'clpick:test', T: 'clpick:test', k: 'clskip', K: 'clskip' }[e.key];
+    if (k) { e.preventDefault(); ccDo(k); }
+  });
+})();
+function clToast(t) { ccToast(t); }
+function clOpen(kind) {
+  if (CL.S) return clExit();
+  if (CL.pick && CL.pick.kind === kind) { CL.pick = null; return ccRender(); }
+  const opts = CL_SCOPES.map(([key, label]) => ({ key, label, n: clScopeCards(key).length })).filter(o => o.key !== 'weak' || o.n);
+  let sel = opts.findIndex(o => o.key === CL.set.scope && o.n); if (sel < 0) sel = Math.max(0, opts.findIndex(o => o.n));
+  CCUI.ck.cancel(); CL.pick = { kind, opts, sel }; ccRender();
+}
+function clPickMove(d) { const p = CL.pick, n = p.opts.length; for (let q = 0; q < n; q++) { p.sel = ccMod(p.sel + d, n); if (p.opts[p.sel].n) break; } ccRender(); }
+function clStart(kind, scope, cards, remember = true) {
+  cards = (cards || clScopeCards(scope)).filter(c => c && c.steps && c.steps.length); CL.pick = null;
+  if (!cards.length) { clToast('No card with steps there'); return ccRender(), false; }
+  if (!CL.S) CL.back = { card: CCUI.cur ? CCUI.cur.id : null, info: CCUI.info };
+  if (remember) { CL.set.scope = scope; clSaveSet(); }
+  CCUI.ck.cancel();
+  CL.S = makeLearnSession(kind, cards, { reps: CL.set.reps, tries: CL.set.tries, scope, shuffle: a => clShuffle(a, CL.rnd) });
+  CCUI.info = false; document.body.classList.add('clmode');
+  clToast(`${kind === 'learn' ? 'LEARN' : 'TEST'}: ${CL.S.cards.length} move${CL.S.cards.length !== 1 ? 's' : ''}`);
+  clSync(); return true;
+}
+function clSync() { const S = CL.S; CCUI.cur = S.cards[Math.min(S.i, S.cards.length - 1)]; CCUI.free = 0; CCUI.freeOk = null; CCUI.trail = []; CL.boxKey = ''; ccRenderAll(); }
+function clSaveTest(S) {
+  S.saved = true; const h = clHist(), rows = clHistAdd(h, S);
+  if (rows.length) try { localStorage.setItem(CLK_H, JSON.stringify(h)); } catch (e) {}
+  return rows;
+}
+function clExit() {
+  if (!CL.S) { if (CL.pick) { CL.pick = null; ccRender(); } return; }
+  const S = CL.S; if (S.kind === 'test' && !S.saved) clSaveTest(S);
+  CCUI.ck.cancel(); const b = CL.back || {};
+  CL.S = null; CL.pick = null; CL.back = null; document.body.classList.remove('clmode');
+  CCUI.cur = ccById(b.card) || CCUI.cur; CCUI.info = !!b.info; CCUI.free = 0; CCUI.trail = [];
+  clToast(`Left ${S.kind === 'learn' ? 'Learn' : 'Test'}`); ccRenderAll();
+}
+function clCheck() {   // R1 + L1 / Ready / Space in a mode
+  const S = CL.S, K = CCUI.ck;
+  if (S.phase === 'rep') { if (K.state === 'checking') K.cancel(); S.cancelRep(); clToast('Rep cancelled: not counted'); return clRefresh(); }
+  if (S.phase === 'end') {
+    if (S.kind === 'learn') return clStart('test', S.scope, S.cards.slice(), false);
+    const by = {}; S.cards.forEach(c => { by[c.id] = c; }); const weak = S.weakIds().map(i => by[i]);
+    return weak.length ? clStart('learn', 'weak', weak, false) : clStart('test', S.scope, S.cards.slice(), false);
+  }
+  if (!(CCUI.cur.steps || []).length) return;
+  if (S.arm()) { K.start(); K.armed = false; }
+  clRefresh();
+}
+function clResult(res) {
+  const S = CL.S; if (!S || S.phase !== 'rep') return;
+  const [h, d] = ccExplain(res), ev = S.result(res.ok, h, d);
+  if (ev === 'next' || ev === 'end') { CCUI.ck.cancel(); if (ev === 'end' && S.kind === 'test') clSaveTest(S); clToast(ev === 'end' ? (S.kind === 'learn' ? 'LEARN DONE' : 'TEST DONE') : `${res.ok ? '✓ ' : ''}Next move ${S.i + 1}/${S.cards.length}`); clSync(); }
+  else clRefresh();
+}
+function clNav(act) {
+  const S = CL.S; if (S.phase === 'end') return;
+  CCUI.ck.cancel();
+  if (act === 'next') { const ev = S.skip(); if (ev === 'end' && S.kind === 'test') clSaveTest(S); clToast('Skipped' + (S.kind === 'test' ? ' (counts 0)' : '')); }
+  else if (!S.back() && S.phase === 'rep') S.cancelRep();
+  clSync();
+}
+function clRefresh() { CL.boxKey = ''; ccRender(); }
+
+// ---- wrappers --------------------------------------------------------------------------------------------------------
+const _ccFeedCL = ccFeed;
+ccFeed = function (s) {
+  const pickOpen = !!CL.pick, end = CL.S && CL.S.phase === 'end';
+  const out = _ccFeedCL(s);
+  if (!out || !(CL.S || pickOpen)) return out;
+  const K = CCUI.ck;
+  if (out.combo === 'start') {
+    if (pickOpen) { K.cancel(); const o = CL.pick.opts[CL.pick.sel]; if (o && o.n) clStart(CL.pick.kind, o.key); }
+    else if (end) { K.cancel(); clCheck(); }
+    else if (CL.S.arm()) { K.armed = false; clRefresh(); }
+    else K.cancel();
+  } else if (out.combo === 'cancel' && CL.S) { CL.S.cancelRep(); clToast('Rep cancelled: not counted'); clRefresh(); }
+  if (out.result && CL.S) { K.det = null; K.armed = false; clResult(out.result); }   // NO next rep by itself: only R1 + L1 starts one
+  return out;
+};
+const _ccDoCL = ccDo;
+ccDo = function (act) {
+  if (act === 'clpick') return clOpen(CL.pick ? CL.pick.kind : 'learn');
+  if (act.startsWith('clpick:')) return clOpen(act.slice(7));
+  if (act.startsWith('clkind:')) { if (CL.pick) { CL.pick = null; clOpen(act.slice(7)); } return; }
+  if (act.startsWith('pick:')) { if (CL.pick) clStart(CL.pick.kind, act.slice(5)); return; }
+  if (act === 'clgo') { if (CL.pick) { const o = CL.pick.opts[CL.pick.sel]; if (o && o.n) clStart(CL.pick.kind, o.key); } return; }
+  if (act === 'clexit' || act === 'clclose') return clExit();
+  if (CL.pick) {
+    if (act === 'prev' || act === 'next') return clPickMove(act === 'next' ? 1 : -1);
+    if (act === 'check') return ccDo('clgo');
+  }
+  if (CL.S) {
+    if (act === 'check' || act === 'clready') return clCheck();
+    if (act === 'clskip') return clNav('next');
+    if (act === 'prev' || act === 'next') return clNav(act);
+    if (act === 'info' && CL.S.kind === 'test') return clToast('No info page during the TEST');
+    if (act === 'cards') { clToast('Leave Learn / Test first (Esc)'); return; }
+    if ((act === 'mirror' || act === 'flip') && CL.S.phase === 'rep') CL.S.cancelRep();
+    const r = _ccDoCL(act); clRefresh(); return r;
+  }
+  if (act === 'clready' || act === 'clskip') return;
+  return _ccDoCL(act);
+};
+const _ccShowCL = ccShow;
+ccShow = function (c) { if (CL.S) { clToast('Leave Learn / Test first (Esc)'); return ccRender(); } if (CL.pick) CL.pick = null; return _ccShowCL(c); };
+const _ccRenderCL = ccRender;
+ccRender = function () {
+  _ccRenderCL();
+  const card = $('ccCard'); if (!card || !CCUI.cur) return;
+  const S = CL.S, btns = card.querySelector('.ccbtns');
+  if (!S) {
+    if (btns && !btns.querySelector('[data-act=clpick]')) btns.insertAdjacentHTML('beforeend', '<button data-act="clpick" class="cl" title="Learn: guided reps · Test: from memory (keys L / T)">🎓 Learn/Test</button>');
+  } else {
+    const cnt = card.querySelector('.cccnt'); if (cnt) { cnt.textContent = `${S.kind === 'learn' ? 'LEARN' : 'TEST'} ${S.i + 1}/${S.cards.length}`; cnt.className = 'cccnt cl'; }
+    if (btns) btns.innerHTML = [['◀', 'prev'], ['Skip ▶', 'next'], ['Side', 'mirror'], ['Attack', 'flip'], ['Leave', 'clexit'], ['★ Favs', 'favs']].concat(S.kind === 'learn' ? [[CCUI.info ? 'Card' : 'Info', 'info']] : [])
+      .map(([l, a]) => `<button data-act="${a}" class="${a === 'favs' && CCUI.s.fav_only ? 'on' : (a === 'mirror' && CCUI.s.mirror) || (a === 'flip' && CCUI.s.flip) ? 'sel' : ''}">${l}</button>`).join('');
+    if (S.phase === 'end') {
+      const head = S.kind === 'learn' ? 'LEARN DONE' : 'TEST RESULT', col = S.kind === 'learn' ? CCC.GRN : CCC.YEL;
+      [...card.children].forEach(el => { if (el.id !== 'ccBan' && !el.classList.contains('ccbtns')) el.remove(); });
+      card.insertAdjacentHTML('afterbegin', `<div class="clend"><div class="clhd" style="color:${col}">${head}</div>${S.kind === 'test' && S.saved ? '<div class="sv">Saved: the next Learn… offers "Weak moves".</div>' : ''}`
+        + `<hr class="cchr"><div class="rows">${S.endLines().map(([t, k]) => `<div class="${k}">${ccEsc(ccTxt(t, ccView()))}</div>`).join('')}</div></div>`);
+    } else if (S.kind === 'test') {
+      card.querySelectorAll('.ccbody, .cckey, .cclines').forEach(el => { const p = el.previousElementSibling; if (el.classList.contains('cckey') && p && p.classList.contains('cchr')) p.remove(); el.remove(); });
+      const id = S.curId(), marks = S.seq[id].map(ok => ok ? '✓' : '✗').concat(Array(Math.max(0, S.triesN - S.tries[id])).fill('○')).join(' ');
+      $('ccBan').insertAdjacentHTML('beforebegin', `<div class="cltest"><div>From memory: the steps and the stick dial are hidden.</div><div>Tries: <span class="m">${marks}</span></div><div class="d">Get to open space, then R1 + L1 (or Ready) for each try.</div></div>`);
+    }
+    $('ccBan').insertAdjacentHTML('beforebegin', '<div id="clBox"></div>');
+    CL.boxKey = ''; clUpdateBox();
+  }
+  if (CL.pick) {
+    ccPrompt();
+    const p = CL.pick, learn = p.kind === 'learn';
+    card.insertAdjacentHTML('beforeend', `<div class="clpick"><div class="clh">${learn ? 'LEARN' : 'TEST'}: which moves?</div>`
+      + `<div class="cltabs"><button data-act="clkind:learn" class="${learn ? 'on' : ''}">🎓 Learn</button><button data-act="clkind:test" class="${learn ? '' : 'on'}">📝 Test</button></div>`
+      + `<div class="cli">${learn ? `${CL.set.reps} clean reps per move. A rep starts ONLY when you press R1 + L1 (or Ready).` : `${CL.set.tries} tries per move, shuffled, name only. Each try starts with R1 + L1 (or Ready).`}</div>`
+      + p.opts.map((o, i) => `<button class="clopt${i === p.sel ? ' on' : ''}" data-act="pick:${o.key}"${o.n ? '' : ' disabled'}>${i === p.sel ? '▶ ' : ''}${ccEsc(o.label)} (${o.n})</button>`).join('')
+      + `<div class="clset"><label>Learn: clean reps per move <select id="clReps">${Array.from({ length: 20 }, (_, i) => i + 1).map(v => `<option${v === CL.set.reps ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`
+      + `<label>Test: tries per move <select id="clTries">${Array.from({ length: 10 }, (_, i) => i + 1).map(v => `<option${v === CL.set.tries ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>`
+      + `<div class="ccbtns" style="grid-template-columns:2fr 1fr"><button data-act="clgo" class="on">Start</button><button data-act="clclose">Close</button></div>`
+      + `<div class="clhint">◀ ▶ (D-pad / arrows) pick · R1 + L1, Enter or tap = start · Esc = close</div></div>`);
+  }
+};
+const _ccUpdateCL = ccUpdate;
+ccUpdate = function () {
+  _ccUpdateCL();
+  if (CL.S) {
+    if (CL.S.phase === 'rep' && CCUI.ck.state === 'off') { CL.S.cancelRep(); CL.boxKey = ''; }   // the check went away (Side / Attack / stop)
+    clUpdateBox();
+  }
+};
+function clUpdateBox() {
+  const S = CL.S, el = $('clBox'); if (!S || !el) return;
+  const K = CCUI.ck, pn = !!CCUI.pad, msg = CCUI.msg && performance.now() - CCUI.msgT < 2500 ? CCUI.msg : '';
+  const key = `${S.phase}|${S.i}|${S.doneN()}|${K.state}|${K.cur}|${pn}|${msg}|${JSON.stringify(S.last)}`;
+  if (key === CL.boxKey) return; CL.boxKey = key;
+  let [head, det] = S.status(pn, 'Esc', 'no controller: press any pad button, use 👆 Screen touch, or tap Ready');
+  if (S.phase === 'rep' && K.state === 'checking' && K.steps) det = S.kind === 'learn' ? `GO · step ${K.cur + 1} of ${K.n}: ${K.steps[K.cur].clk} · R1 + L1 = cancel` : 'GO: from memory · R1 + L1 = cancel';
+  const [lk, lt] = S.phase !== 'end' ? S.lastText() : [null, null], cls = S.phase === 'end' ? 'clean' : S.phase === 'rep' ? 'checking' : 'wait';
+  const ready = S.phase === 'wait' ? '✅ Ready — go (R1 + L1)' : S.phase === 'rep' ? '■ Cancel this rep (R1 + L1)' : (S.kind === 'learn' ? '📝 Test these moves (R1 + L1)' : (S.weakIds().length ? `🎓 Learn the ${S.weakIds().length} weak moves (R1 + L1)` : '📝 Test again (R1 + L1)'));
+  el.innerHTML = `<div class="ccbox cl ${cls}"><div class="h">${ccEsc(head)}</div><div class="t${S.phase === 'wait' ? ' w' : ''}">${ccEsc(det)}</div>${lt ? `<div class="t l ${lk}">${ccEsc(lt)}</div>` : ''}</div>`
+    + `<button class="clready ${S.phase}" data-act="clready">${ready}</button>`
+    + `<div class="ccline">${S.phase !== 'end' ? '<button class="ccgo" data-act="clskip">Skip move (K)</button>' : ''}<button class="ccgo" data-act="clexit" style="border-color:#30363d;color:#c9d1d9">Leave (Esc)</button></div>`
+    + (msg ? `<div class="ccline m">${ccEsc(msg)}</div>` : '');
+  ccPrompt();
+}
+const _ccPromptCL = ccPrompt;
+ccPrompt = function () {
+  const S = CL.S;
+  if (!S && CL.pick) { $('prompt').innerHTML = `${CL.pick.kind === 'learn' ? 'LEARN' : 'TEST'}: pick the moves · R1 + L1 = start`; return; }
+  if (!S) return _ccPromptCL();
+  const K = CCUI.ck; let h;
+  if (S.phase === 'end') h = S.status(true, 'Esc')[0] + ' · R1 + L1 = go on';
+  else if (S.phase === 'rep' && S.kind === 'learn' && K.state === 'checking' && K.steps) { const q = K.steps[K.cur]; h = `Step ${K.cur + 1}/${K.n}: <b>${q.clk}</b>${q.l2 ? ' + L2' : ''}${q.dash === true ? ' + R1' : q.dash === false ? ' · no R1' : ''}`; }
+  else if (S.phase === 'rep') h = 'TEST: from memory';
+  else h = ccEsc(S.status(true, 'Esc')[0]) + ' · R1 + L1 = go';
+  $('prompt').innerHTML = h;
+};
+const _setComboCL = setCombo;
+setCombo = function (c) { if (c !== 'cc' && (CL.S || CL.pick)) { CL.pick = null; if (CL.S) clExit(); } return _setComboCL(c); };
+/*CC_LEARN_END*/
+</script>
 </body>
 </html>
