@@ -3684,6 +3684,7 @@ function ccToast(t) { CCUI.msg = t; CCUI.msgT = performance.now(); CCUI.banKey =
   .ccli:hover{background:#1f2a35} .ccli.cur{background:#1d3557;outline:1px solid ${CCC.BLUE}}
   .ccli input{width:18px;height:18px;flex:none;margin:0} .ccli .s{flex:none;font-size:19px;color:#8b949e;background:none;border:none;padding:0 2px;cursor:pointer} .ccli .s.on{color:${CCC.GOLD}}
   .ccli .wh{flex:none;width:10px;height:18px;border-radius:2px} .ccli .nm{flex:1 1 auto;min-width:0} .ccli small{flex:none;color:var(--dim)}
+  .ccli small.tx{background:#30363d;color:${CCC.SOFT};border-radius:3px;padding:0 5px;font-weight:700;font-size:11px}
   #tbtns [data-b="l1"]{display:none;border-color:#7ee8a0;color:#7ee8a0} #tbtns [data-b="l1"].on{background:#7ee8a0;color:#000}
   body.ccmode #tbtns [data-b="l1"], body.ccmode #tbtns [data-b="l2"]{display:flex} body.ccmode #tbtns [data-b="shoot"], body.ccmode #tbtns [data-b="x"], body.ccmode #tzR{display:none}
   body.ccmode #tbtns [data-b="l1"]{order:0} body.ccmode #tbtns [data-b="r1"]{order:1} body.ccmode #tbtns [data-b="l2"]{order:2} body.ccmode #tbtns [data-b="r2"]{order:3}
@@ -3842,7 +3843,7 @@ function ccRenderList() {
   $('ccList').innerHTML = secs.filter(n => by[n]).map(n => `<div class="ccsec">${ccEsc(n)} <small>(${by[n].length})</small></div>` + by[n].map(c =>
     `<div class="ccli${CCUI.cur && c.id === CCUI.cur.id ? ' cur' : ''}" data-id="${c.id}"><input type="checkbox"${ccIsOn(c) ? ' checked' : ''} title="In your ◀ ▶ list">`
     + `<button class="s${ccIsFav(c.id) ? ' on' : ''}" title="Favourite">${ccIsFav(c.id) ? '★' : '☆'}</button><span class="wh" style="background:${CCC.WHERE[c.where] || CCC.DIM}" title="${ccEsc(c.where)}"></span>`
-    + `<span class="nm">${ccEsc(ccTxt(c.title, ccView()))}</span><small>${(c.steps || []).length ? (c.steps.length + (c.steps.length > 1 ? ' steps' : ' step')) : 'rule'}</small></div>`).join('')).join('')
+    + `<span class="nm">${ccEsc(ccTxt(c.title, ccView()))}</span>${(c.steps || []).length ? `<small>${c.steps.length + (c.steps.length > 1 ? ' steps' : ' step')}</small>` : '<small class="tx" title="Text only: no steps to check, not in Learn / Test">text</small>'}</div>`).join('')).join('')
     || '<div class="how" style="margin-top:8px">No card matches the filters.</div>';
 }
 // the live parts: step rows (done / now / missed), the check box, the dial, the touch-bar prompt
