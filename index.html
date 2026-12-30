@@ -1485,9 +1485,9 @@ function ccCardKinds(c) {   // overlay card_kinds(): the Kind filter groups a ca
   if (!out.size) out.add('Dribbling'); return out;
 }
 const CC_AREAS = { 'All': null, 'Midfield': 'MIDFIELD', 'Near goal': 'NEAR GOAL', 'Half-space near goal': 'HALF-SPACE NEAR GOAL', 'Anywhere': 'ANYWHERE' };
-function ccFilter(cards, f) {   // overlay filter_cards(): text (every word in title / name / when / id), kind, area, show, favourites only
+function ccFilter(cards, f) {   // overlay filter_cards(): text (every word in title / name / when / id), kind, area, show, favourites only, view (now)
   f = f || {}; const words = String(f.text || '').toLowerCase().split(/\s+/).filter(Boolean), area = CC_AREAS[f.area || 'All'];
-  const sel = new Set(f.selected || []), fav = new Set(f.favs || []);
+  const sel = new Set(f.selected || []), fav = new Set(f.favs || []), now = new Set(f.now || []), hid = new Set(f.hidden || []);
   return cards.filter(c => {
     if (words.length) { const hay = ['title', 'name', 'when', 'id'].map(k => String(c[k] || '')).join(' ').toLowerCase(); if (!words.every(w => hay.includes(w))) return false; }
     if (f.kind && f.kind !== 'All' && !ccCardKinds(c).has(f.kind)) return false;
@@ -1495,6 +1495,11 @@ function ccFilter(cards, f) {   // overlay filter_cards(): text (every word in t
     if (f.show === 'Selected only' && !sel.has(c.id)) return false;
     if (f.show === 'Not selected' && sel.has(c.id)) return false;
     if (f.favOnly && !fav.has(c.id)) return false;
+    if (f.view) {   // (now) the list tabs; no view = the old behaviour
+      if ((f.view === 'Hidden') !== hid.has(c.id)) return false;
+      if (f.view === 'Now' && !now.has(c.id)) return false;
+      if (f.view === 'Favourites' && !fav.has(c.id) && !now.has(c.id)) return false;
+    }
     return true;
   });
 }
@@ -1506,6 +1511,8 @@ function ccImportSettings(obj, cards) {
   keep(obj.fav_ids, 'fav_ids'); if (obj.enabled_ids === null) out.enabled_ids = null; else keep(obj.enabled_ids, 'enabled_ids');
   if (!('fav_ids' in out) && !('enabled_ids' in out)) throw new Error('no fav_ids / enabled_ids in it');
   if (typeof obj.fav_only === 'boolean') out.fav_only = obj.fav_only;
+  keep(obj.now_ids, 'now_ids'); keep(obj.hidden_ids, 'hidden_ids');   // (now) only if the file has them
+  if (typeof obj.now_only === 'boolean') out.now_only = obj.now_only;
   if (typeof obj.mirror === 'boolean') out.mirror = obj.mirror;
   if (typeof obj.flip === 'boolean') out.flip = obj.flip;
   if (typeof obj.stick_guide === 'boolean') out.stick_guide = obj.stick_guide;
@@ -3606,25 +3613,34 @@ const CCC = { BG: '#0d1117', FG: '#ffffff', SOFT: '#c9d1d9', DIM: '#8b98a5', RIN
   GRN: '#3fb950', BLUE: '#2f81f7', GOLD: '#ffc61a', DEG: '#d2a8ff', RSC: '#c792ff', L1C: '#ff7ad9',   // (rs) right stick, "L1 held"
   WHERE: { 'NEAR GOAL': '#e5484d', 'HALF-SPACE NEAR GOAL': '#f76b15', 'MIDFIELD': '#2f81f7', 'ANYWHERE': '#2da44e' }, KIND: { PASSING: '#8250df', RECEIVING: '#0e8a7e' } };
 const CCUI = { s: null, cur: null, ck: null, pad: null, free: 0, freeOk: null, wrongSince: null, trail: [], btn: {}, info: false, stats: {},
-  filt: { text: '', kind: 'All', area: 'All', show: 'All', favOnly: false }, cardKey: '', rowKey: '', banKey: '', msg: '', msgT: 0 };
+  filt: { text: '', kind: 'All', area: 'All', show: 'All', view: 'All' }, cardKey: '', rowKey: '', banKey: '', msg: '', msgT: 0 };
 const ccEsc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ccAll = () => CC_DATA.cards;
 const ccById = id => CC_DATA.cards.find(c => c.id === id);
 const ccIsOn = c => CCUI.s.enabled_ids.includes(c.id);
 const ccIsFav = id => CCUI.s.fav_ids.includes(id);
-function ccDefaults() { const d = CC_DATA.defaults; return { fav_ids: d.fav_ids.slice(), enabled_ids: d.enabled_ids.slice(), fav_only: d.fav_only, check_tol: d.check_tol, mirror: d.mirror, flip: d.flip, stick_guide: d.stick_guide, card: d.card }; }
+// (now 2026-12-30) Now = the moves drilled this week (counts as a favourite); Hidden = out of the lists, never deleted (nothing else changes)
+const CC_NOW_MAX = 8;   // a soft hint only, never a limit
+const ccIsHidden = id => CCUI.s.hidden_ids.includes(id);
+const ccIsNow = id => CCUI.s.now_ids.includes(id) && !ccIsHidden(id);
+const ccNowCards = () => ccAll().filter(c => ccIsNow(c.id));
+const ccViewMode = () => CCUI.s.now_only ? 'now' : (CCUI.s.fav_only ? 'favs' : 'all');
+const ccNoNow = () => ccViewMode() === 'now' && !ccNowCards().length;
+function ccDefaults() { const d = CC_DATA.defaults; return { fav_ids: d.fav_ids.slice(), enabled_ids: d.enabled_ids.slice(), fav_only: d.fav_only, check_tol: d.check_tol, mirror: d.mirror, flip: d.flip, stick_guide: d.stick_guide, card: d.card, now_ids: [], hidden_ids: [], now_only: false }; }
 function ccLoad() {
   let sv = {}; try { sv = JSON.parse(localStorage.getItem(CCK) || '{}') || {}; } catch (e) {}
   CCUI.s = Object.assign(ccDefaults(), sv);
+  ['now_ids', 'hidden_ids'].forEach(k => { if (!Array.isArray(CCUI.s[k])) CCUI.s[k] = []; }); CCUI.s.now_only = !!CCUI.s.now_only;
   try { CCUI.stats = JSON.parse(localStorage.getItem(CCK_STATS) || '{}') || {}; } catch (e) { CCUI.stats = {}; }
 }
 function ccSave() { try { localStorage.setItem(CCK, JSON.stringify(CCUI.s)); } catch (e) {} }
 function ccSaveStats() { try { localStorage.setItem(CCK_STATS, JSON.stringify(CCUI.stats)); } catch (e) {} }
-const ccFavCards = () => ccAll().filter(c => ccIsFav(c.id));
-const ccNoFavs = () => !!CCUI.s.fav_only && !ccFavCards().length;
+const ccFavCards = () => ccAll().filter(c => (ccIsFav(c.id) || ccIsNow(c.id)) && !ccIsHidden(c.id));
+const ccNoFavs = () => ccViewMode() === 'favs' && !ccFavCards().length;
 function ccCycle() {   // overlay cycle_cards(): Favs on + a favourite = the favourites, else the selection (none ticked = every card)
-  if (CCUI.s.fav_only) { const f = ccFavCards(); if (f.length) return f; }
-  const e = ccAll().filter(ccIsOn); return e.length ? e : ccAll();
+  if (CCUI.s.now_only) { const n = ccNowCards(); if (n.length) return n; }
+  else if (CCUI.s.fav_only) { const f = ccFavCards(); if (f.length) return f; }
+  const seen = ccAll().filter(c => !ccIsHidden(c.id)), e = seen.filter(ccIsOn); return e.length ? e : (seen.length ? seen : ccAll());
 }
 const ccView = () => ({ mirror: !!CCUI.s.mirror, flip: !!CCUI.s.flip });
 function ccToast(t) { CCUI.msg = t; CCUI.msgT = performance.now(); CCUI.banKey = ''; }
@@ -3644,7 +3660,7 @@ function ccToast(t) { CCUI.msg = t; CCUI.msgT = performance.now(); CCUI.banKey =
   .cctag{color:#fff;font-weight:700;font-size:clamp(20px,6vw,32px);line-height:1.15;padding:3px 10px 4px;white-space:nowrap}
   .cctag.w{flex:1 1 auto;min-width:0;white-space:normal}
   .cccnt{font-weight:700;font-size:14px;color:${CCC.DIM};padding-top:2px;white-space:nowrap} .cccnt.f{color:${CCC.GOLD}}
-  .ccstar{background:none;border:none;padding:0 2px;font-size:30px;line-height:1;color:#8b949e;cursor:pointer;font-family:'Segoe UI Symbol',system-ui} .ccstar.on{color:${CCC.GOLD}}
+  .ccstar{background:none;border:none;padding:0 2px;font-size:30px;line-height:1;color:#8b949e;cursor:pointer;font-family:'Segoe UI Symbol',system-ui} .ccstar.on{color:#ff7b9c}
   .ccglab{color:${CCC.ORA};font-weight:700;font-size:12.5px;margin-top:6px;text-transform:uppercase}
   .cctitle{font-weight:700;font-size:clamp(19px,4.6vw,25px);line-height:1.3;margin-top:6px}
   .ccwhen{color:${CCC.SOFT};font-size:16px;margin-top:3px} .ccgrp{color:${CCC.DIM};font-size:12.5px;margin-top:2px}
@@ -3683,7 +3699,12 @@ function ccToast(t) { CCUI.msg = t; CCUI.msgT = performance.now(); CCUI.banKey =
   .ccli{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:6px;cursor:pointer;font-size:14px}
   .ccli:hover{background:#1f2a35} .ccli.cur{background:#1d3557;outline:1px solid ${CCC.BLUE}}
   .ccli small.dt{font-size:11px;white-space:nowrap}
-  .ccli input{width:18px;height:18px;flex:none;margin:0} .ccli .s{flex:none;font-size:19px;color:#8b949e;background:none;border:none;padding:0 2px;cursor:pointer} .ccli .s.on{color:${CCC.GOLD}}
+  .ccli .b{flex:none;font-size:12px;font-weight:700;color:var(--dim);background:#2b333c;border:none;border-radius:4px;padding:3px 7px;cursor:pointer;font-family:'Segoe UI Symbol','Segoe UI',system-ui}
+  .ccli .b.n.on{background:#5a4300;color:${CCC.GOLD}} .ccli .b.s.on{background:#4a1f2c;color:#ff7b9c}
+  .ccli .acts{display:flex;gap:4px;flex:none} @media (max-width: 760px){ .ccli{flex-wrap:wrap} .ccli .nm{flex:1 1 calc(100% - 70px)} .ccli .acts{flex-basis:100%;padding-left:24px;gap:8px} .ccli .b{font-size:13px;padding:5px 12px} }
+  .ccviews{display:flex;gap:5px;margin:6px 0 2px;flex-wrap:wrap} .ccviews button{flex:1 1 auto;font-weight:700;font-size:13.5px;padding:6px 6px} .ccviews button.on{background:#1d3557;border-color:${CCC.BLUE};color:${CCC.YEL}}
+  #ccNowNote{color:var(--dim);font-size:12.5px}
+  .ccli input{width:18px;height:18px;flex:none;margin:0}
   .ccli .wh{flex:none;width:10px;height:18px;border-radius:2px} .ccli .nm{flex:1 1 auto;min-width:0} .ccli small{flex:none;color:var(--dim)}
   .ccli small.tx{background:#30363d;color:${CCC.SOFT};border-radius:3px;padding:0 5px;font-weight:700;font-size:11px}
   #tbtns [data-b="l1"]{display:none;border-color:#7ee8a0;color:#7ee8a0} #tbtns [data-b="l1"].on{background:#7ee8a0;color:#000}
@@ -3710,16 +3731,16 @@ function ccToast(t) { CCUI.msg = t; CCUI.msgT = performance.now(); CCUI.banKey =
   w.innerHTML = `<div><div class="ccc" id="ccCard"></div></div>
     <div class="card" id="ccListCard">
       <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Cards</b><span class="how" id="ccCount"></span></div>
+      <div class="ccviews" id="ccViews">${['Now', 'Favourites', 'All', 'Hidden'].map(v => `<button data-view="${v}"></button>`).join('')}</div><div id="ccNowNote"></div>
       <div class="ccf"><input type="search" id="ccQ" placeholder="Search the cards…">
         <select id="ccKind" title="Kind">${['All', 'Dribbling', 'Passing', 'Receiving', 'Rules'].map(k => `<option value="${k}">${k === 'All' ? 'Kind: all' : k}</option>`).join('')}</select>
         <select id="ccArea" title="Where">${Object.keys(CC_AREAS).map(k => `<option value="${k}">${k === 'All' ? 'Where: all' : k}</option>`).join('')}</select>
-        <select id="ccShow" title="Ticked or not"><option value="All">Show: all</option><option value="Selected only">Selected only</option><option value="Not selected">Not selected</option></select>
-        <label><input type="checkbox" id="ccFavF"> ★ only</label></div>
+        <select id="ccShow" title="Ticked or not"><option value="All">Show: all</option><option value="Selected only">Selected only</option><option value="Not selected">Not selected</option></select></div>
       <div class="ccf"><button id="ccAllOn" title="Tick every card shown in the list">Tick shown</button><button id="ccAllOff" title="Untick every card shown in the list">Untick shown</button>
         <button id="ccImp" title="Load the favourites + selection from an overlay settings.json">⬆ Import settings.json</button><input type="file" id="ccFile" accept=".json,application/json" style="display:none">
         <button id="ccMine" title="Back to the favourites + selection this page started with">↺ Start favourites</button>
         <label title="How close the stick must be to a step (the overlay's check tolerance)">Tolerance <select id="ccTol">${[6, 8, 10, 12, 15, 18, 20].map(v => `<option value="${v}">${v}°</option>`).join('')}</select></label></div>
-      <div class="how" style="font-size:12.5px">Tick = in your ◀ ▶ list · ★ = favourite (★ Favs on the card walks only the favourites) · tap a name to open the card. Pad: R1 + L1 = check · D-pad ◀ ▶ = cards · ▲ = Side. Keys: ← → · M side · F attack · S star · I info · Space check.</div>
+      <div class="how" style="font-size:12.5px">Tick = in your ◀ ▶ list · ★ Now = drilling this week · ♥ = favourite · Hide = out of the lists (never deleted). The ♥ Favs button on the card: all → ★ Now → ♥ Favs. Tap a name to open the card. Pad: R1 + L1 = check · D-pad ◀ ▶ = cards · ▲ = Side. Keys: ← → · M side · F attack · S favourite · N Now · I info · Space check.</div>
       <div id="ccList"></div>
     </div>`;
   document.querySelector('main').insertAdjacentElement('afterend', w);
@@ -3728,24 +3749,27 @@ function ccToast(t) { CCUI.msg = t; CCUI.msgT = performance.now(); CCUI.banKey =
   CCUI.cur = ccById(CCUI.s.card) || ccCycle()[0];
   $('ccTol').value = String(CCUI.s.check_tol); if ($('ccTol').value !== String(CCUI.s.check_tol)) { const o = document.createElement('option'); o.value = o.textContent = String(CCUI.s.check_tol); $('ccTol').appendChild(o); $('ccTol').value = o.value; }
   $('ccTol').onchange = () => { CCUI.s.check_tol = +$('ccTol').value; ccSave(); CCUI.ck.cancel(); ccRender(); };
-  const fl = () => { Object.assign(CCUI.filt, { text: $('ccQ').value, kind: $('ccKind').value, area: $('ccArea').value, show: $('ccShow').value, favOnly: $('ccFavF').checked }); ccRenderList(); };
-  ['ccQ'].forEach(id => $(id).addEventListener('input', fl)); ['ccKind', 'ccArea', 'ccShow', 'ccFavF'].forEach(id => $(id).addEventListener('change', fl));
+  const fl = () => { Object.assign(CCUI.filt, { text: $('ccQ').value, kind: $('ccKind').value, area: $('ccArea').value, show: $('ccShow').value }); ccRenderList(); };
+  $('ccViews').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { CCUI.filt.view = b.dataset.view; ccRenderList(); } });
+  ['ccQ'].forEach(id => $(id).addEventListener('input', fl)); ['ccKind', 'ccArea', 'ccShow'].forEach(id => $(id).addEventListener('change', fl));
   const setShown = on => { const shown = new Set(ccShownCards().map(c => c.id)), cur = new Set(CCUI.s.enabled_ids);
     shown.forEach(i => on ? cur.add(i) : cur.delete(i)); CCUI.s.enabled_ids = ccAll().map(c => c.id).filter(i => cur.has(i)); ccSave(); ccRenderAll(); };
   $('ccAllOn').onclick = () => setShown(true); $('ccAllOff').onclick = () => setShown(false);
   $('ccImp').onclick = () => $('ccFile').click();
   $('ccFile').onchange = async () => { const f = $('ccFile').files[0]; if (!f) return; try { ccApplyImport(JSON.parse(await f.text())); } catch (e) { ccToast('⚠ Import failed: ' + e.message); ccRender(); } $('ccFile').value = ''; };
-  $('ccMine').onclick = () => { const d = ccDefaults(); Object.assign(CCUI.s, { fav_ids: d.fav_ids, enabled_ids: d.enabled_ids, fav_only: d.fav_only }); ccSave(); ccToast(`↺ Start favourites: ★ ${d.fav_ids.length} · ${d.enabled_ids.length} selected`); ccRenderAll(); };
+  $('ccMine').onclick = () => { const d = ccDefaults(); Object.assign(CCUI.s, { fav_ids: d.fav_ids, enabled_ids: d.enabled_ids, fav_only: d.fav_only, now_only: false }); ccSave(); ccToast(`↺ Start favourites: ♥ ${d.fav_ids.length} · ${d.enabled_ids.length} selected`); ccRenderAll(); };
   $('ccList').addEventListener('click', e => {
     const row = e.target.closest('.ccli'); if (!row) return; const id = row.dataset.id;
     if (e.target.matches('input')) { const cur = new Set(CCUI.s.enabled_ids); e.target.checked ? cur.add(id) : cur.delete(id); CCUI.s.enabled_ids = ccAll().map(c => c.id).filter(i => cur.has(i)); ccSave(); ccRenderAll(); return; }
     if (e.target.matches('.s')) { ccToggleFav(id); return; }
+    if (e.target.matches('.n')) { ccToggleNow(id); return; }
+    if (e.target.matches('.h')) { ccToggleHidden(id); return; }
     ccShow(ccById(id)); if (matchMedia('(max-width: 760px)').matches) $('ccCard').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
   $('ccCard').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ccDo(b.dataset.act); });
   document.addEventListener('keydown', e => {
     if (combo !== 'cc' || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target.tagName || ''))) return;
-    const k = { ArrowLeft: 'prev', ArrowRight: 'next', m: 'mirror', M: 'mirror', f: 'flip', F: 'flip', s: 'fav', S: 'fav', i: 'info', I: 'info', ' ': 'check', Enter: 'check' }[e.key];
+    const k = { ArrowLeft: 'prev', ArrowRight: 'next', m: 'mirror', M: 'mirror', f: 'flip', F: 'flip', s: 'fav', S: 'fav', n: 'now', N: 'now', i: 'info', I: 'info', ' ': 'check', Enter: 'check' }[e.key];
     if (k) { e.preventDefault(); ccDo(k); }
   });
 })();
@@ -3754,12 +3778,12 @@ function ccApplyImport(obj) {   // an overlay settings.json: favourites, selecti
   Object.assign(CCUI.s, s); if (CCUI.s.enabled_ids == null) CCUI.s.enabled_ids = ccAll().filter(c => c.enabled).map(c => c.id);
   ccSave(); $('ccTol').value = String(CCUI.s.check_tol);
   if (s.card) CCUI.cur = ccById(s.card); CCUI.ck.cancel();
-  ccToast(`⬆ Imported: ★ ${CCUI.s.fav_ids.length} favourites · ${CCUI.s.enabled_ids.length} selected${unknown.length ? ` · ${unknown.length} unknown card id(s) skipped` : ''}`);
+  ccToast(`⬆ Imported: ♥ ${CCUI.s.fav_ids.length} favourites · ${CCUI.s.enabled_ids.length} selected${unknown.length ? ` · ${unknown.length} unknown card id(s) skipped` : ''}`);
   ccRenderAll(); return { s, unknown };
 }
 // (dates) '2026-12-30' -> a small grey '30 Dec' in the list; no 'added' = nothing
 function ccDay(iso) { const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(iso || ''), mon = m && 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m[1] - 1]; return mon ? `<small class="dt" title="Added">${+m[2]} ${mon}</small>` : ''; }
-function ccShownCards() { return ccFilter(ccAll(), Object.assign({}, CCUI.filt, { selected: CCUI.s.enabled_ids, favs: CCUI.s.fav_ids })); }
+function ccShownCards() { return ccFilter(ccAll(), Object.assign({}, CCUI.filt, { selected: CCUI.s.enabled_ids, favs: CCUI.s.fav_ids, now: CCUI.s.now_ids, hidden: CCUI.s.hidden_ids })); }
 function ccShow(c) {
   if (!c) return; CCUI.cur = c; CCUI.s.card = c.id; ccSave(); CCUI.ck.cancel(); CCUI.free = 0; CCUI.freeOk = null; CCUI.trail = []; CCUI.info = false; ccRenderAll();
 }
@@ -3772,14 +3796,29 @@ function ccWalk(dir) {   // ◀ ▶ through the cycle; a card opened from the li
 }
 function ccToggleFav(id) {
   const favs = new Set(CCUI.s.fav_ids); const on = !favs.has(id); on ? favs.add(id) : favs.delete(id);
-  CCUI.s.fav_ids = ccAll().map(c => c.id).filter(i => favs.has(i)); ccSave(); ccToast(on ? '★ Favourite' : 'Favourite off'); ccRenderAll();
+  CCUI.s.fav_ids = ccAll().map(c => c.id).filter(i => favs.has(i)); ccSave(); ccToast(on ? '♥ Favourite' : 'Favourite off'); ccRenderAll();
+}
+const ccOrdered = ids => ccAll().map(c => c.id).filter(i => ids.has(i)).concat([...ids].filter(i => !ccById(i)));
+function ccToggleNow(id) {
+  const now = new Set(CCUI.s.now_ids), on = !ccIsNow(id); on ? now.add(id) : now.delete(id);
+  if (on && ccIsHidden(id)) CCUI.s.hidden_ids = CCUI.s.hidden_ids.filter(i => i !== id);   // marking a hidden card Now brings it back
+  CCUI.s.now_ids = ccOrdered(now); ccSave(); ccToast(on ? '★ Now' : 'Now off'); ccRenderAll();
+}
+function ccToggleHidden(id) {   // only hidden_ids changes, so un-hiding restores the heart, the Now mark and the tick
+  const hid = new Set(CCUI.s.hidden_ids), on = !hid.has(id); on ? hid.add(id) : hid.delete(id);
+  CCUI.s.hidden_ids = ccOrdered(hid); ccSave(); ccToast(on ? 'Hidden (the Hidden tab brings it back)' : 'Unhidden'); ccRenderAll();
 }
 function ccDo(act) {
   const s = CCUI.s;
   if (act === 'prev' || act === 'next') return ccWalk(act === 'prev' ? -1 : 1);
   if (act === 'mirror' || act === 'flip') { s[act] = !s[act]; ccSave(); CCUI.ck.cancel(); CCUI.free = 0; CCUI.trail = []; ccToast(act === 'mirror' ? (s.mirror ? 'Side: other side (top ↔ bottom)' : 'Side: as the trainer') : (s.flip ? 'Attack: attacking LEFT' : 'Attack: attacking right')); return ccRenderAll(); }
   if (act === 'fav') return ccToggleFav(CCUI.cur.id);
-  if (act === 'favs') { s.fav_only = !s.fav_only; ccSave(); ccToast(s.fav_only ? (ccNoFavs() ? 'No favourites yet: click ☆ on a card' : `★ Favs only (${ccCycle().length})`) : 'Whole selection'); return ccRenderAll(); }
+  if (act === 'now') return ccToggleNow(CCUI.cur.id);
+  if (act === 'favs') {   // Now empty: favourites on / off as before; else selection -> Now -> Favs -> selection
+    const m = ccViewMode(), to = m === 'all' ? (ccNowCards().length ? 'now' : 'favs') : (m === 'now' ? 'favs' : 'all');
+    s.now_only = to === 'now'; s.fav_only = to === 'favs'; ccSave();
+    ccToast(to === 'now' ? `★ Now only (${ccCycle().length})` : to === 'favs' ? (ccNoFavs() ? 'No favourites yet: click ♡ on a card' : `♥ Favs only (${ccCycle().length})`) : 'Whole selection'); return ccRenderAll();
+  }
   if (act === 'cards') { $('ccListCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'info') { CCUI.info = !CCUI.info; return ccRender(); }
   if (act === 'check') {
@@ -3797,16 +3836,16 @@ function ccDo(act) {
 function ccRenderAll() { ccRender(); ccRenderList(); }
 function ccRender() {
   if (!CCUI.cur) return;
-  const c = CCUI.cur, v = ccView(), s = CCUI.s, steps = c.steps || [], cyc = ccCycle(), favmode = !!s.fav_only && !ccNoFavs(), ix = cyc.findIndex(x => x.id === c.id);
+  const c = CCUI.cur, v = ccView(), s = CCUI.s, steps = c.steps || [], cyc = ccCycle(), vm = ccViewMode(), favmode = (vm === 'favs' && !ccNoFavs()) || (vm === 'now' && !ccNoNow()), ix = cyc.findIndex(x => x.id === c.id);
   const kind = CCC.KIND[c.kind] ? c.kind : null, glabel = c.label || c.section || '';
   let h = `<div class="cchd"><div class="cctags">${kind ? `<span class="cctag" style="background:${CCC.KIND[kind]}">${kind}</span>` : ''}${c.where ? `<span class="cctag w" style="background:${CCC.WHERE[c.where] || CCC.DIM}">${ccEsc(c.where)}</span>` : ''}</div>`
-    + `<span class="cccnt${favmode ? ' f' : ''}" title="${ix < 0 ? 'Not in your ◀ ▶ list (tick it in the list)' : ''}">${favmode ? '★ ' : ''}${ix < 0 ? '–' : ix + 1}/${cyc.length}</span>`
-    + `<button class="ccstar${ccIsFav(c.id) ? ' on' : ''}" data-act="fav" title="Favourite">${ccIsFav(c.id) ? '★' : '☆'}</button></div>`;
+    + `<span class="cccnt${favmode ? ' f' : ''}" title="${ix < 0 ? 'Not in your ◀ ▶ list (tick it in the list)' : ''}">${favmode ? (vm === 'now' ? '★ ' : '♥ ') : ''}${ix < 0 ? '–' : ix + 1}/${cyc.length}</span>`
+    + `<button class="ccstar${ccIsFav(c.id) ? ' on' : ''}" data-act="fav" title="Favourite">${ccIsFav(c.id) ? '♥' : '♡'}</button></div>`;
   if (c.group === 'rules' && glabel) h += `<div class="ccglab">${ccEsc(glabel)}</div>`;
   h += `<div class="cctitle">${ccEsc(ccTxt(c.title, v))}</div>`;
   if (c.when) { const w0 = ccTxt(c.when, v); h += `<div class="ccwhen">When: ${ccEsc(w0.charAt(0).toLowerCase() + w0.slice(1))}</div>`; }
   if (glabel && c.group !== 'rules') h += `<div class="ccgrp">${ccEsc(glabel)}</div>`;
-  const side = []; if (s.mirror) side.push('other side (top ↔ bottom)'); if (s.flip) side.push('attacking LEFT'); if (ccNoFavs()) side.push('No favourites yet: click ☆ on a card');
+  const side = []; if (s.mirror) side.push('other side (top ↔ bottom)'); if (s.flip) side.push('attacking LEFT'); if (ccNoFavs()) side.push('No favourites yet: click ♡ on a card'); if (ccNoNow()) side.push('Now is empty: mark cards with ★ Now in the list');
   if (ix < 0) side.push('not in your ◀ ▶ list');
   if (side.length) h += `<div class="ccside">${side.join(' · ')}</div>`;
   h += '<hr class="cchr">';
@@ -3834,20 +3873,26 @@ function ccRender() {
     h += `<div class="cclines">${(c.detail || []).filter(d => !d.startsWith('Defender on the other side')).map(d => `<div>${ccEsc(ccTxt(d, v))}</div>`).join('')}</div>`;
   }
   if (c.key && (steps.length || c.face) && !CCUI.info) h += `<hr class="cchr"><div class="cckey">${ccEsc(ccTxt(c.key, v))}</div>`;
-  h += '<div id="ccBan"></div><div class="ccbtns">' + [['◀', 'prev'], ['▶', 'next'], ['Side', 'mirror'], ['Attack', 'flip'], ['Cards', 'cards'], ['★ Favs', 'favs'], [CCUI.info ? 'Card' : 'Info', 'info']]
-    .map(([l, a]) => `<button data-act="${a}" class="${a === 'favs' && s.fav_only ? 'on' : (a === 'mirror' && s.mirror) || (a === 'flip' && s.flip) ? 'sel' : ''}">${l}</button>`).join('') + '</div>';
+  h += '<div id="ccBan"></div><div class="ccbtns">' + [['◀', 'prev'], ['▶', 'next'], ['Side', 'mirror'], ['Attack', 'flip'], ['Cards', 'cards'], [vm === 'now' ? '★ Now' : '♥ Favs', 'favs'], [CCUI.info ? 'Card' : 'Info', 'info']]
+    .map(([l, a]) => `<button data-act="${a}" class="${a === 'favs' && vm !== 'all' ? 'on' : (a === 'mirror' && s.mirror) || (a === 'flip' && s.flip) ? 'sel' : ''}">${l}</button>`).join('') + '</div>';
   $('ccCard').innerHTML = h;
   CCUI.rowKey = CCUI.banKey = ''; ccUpdate();
 }
 function ccRenderList() {
   const shown = ccShownCards(), secs = CC_DATA.sections, by = {};
   shown.forEach(c => (by[c.section] = by[c.section] || []).push(c));
-  $('ccCount').textContent = `${CCUI.s.enabled_ids.length} of ${ccAll().length} ticked · ★ ${CCUI.s.fav_ids.length} · ${shown.length} shown`;
+  $('ccCount').textContent = `${CCUI.s.enabled_ids.length} of ${ccAll().length} ticked · ♥ ${ccFavCards().length} · ${shown.length} shown`;
+  const nn = ccNowCards().length, cnt = { Now: nn, Favourites: ccFavCards().length, All: ccAll().filter(c => !ccIsHidden(c.id)).length, Hidden: ccAll().filter(c => ccIsHidden(c.id)).length };
+  document.querySelectorAll('#ccViews button').forEach(b => { const v = b.dataset.view; b.textContent = `${v === 'Now' ? '★ ' : v === 'Favourites' ? '♥ ' : ''}${v} (${cnt[v]})`; b.classList.toggle('on', CCUI.filt.view === v); });
+  $('ccNowNote').textContent = nn > CC_NOW_MAX ? 'Now works best with 5–8' : '';
+  const empty = { Now: !nn && 'Now is empty: press ★ Now on the 5–8 moves you drill this week (in All or Favourites).', Favourites: !cnt.Favourites && 'No favourites yet: press ♥ Fav on a card.', Hidden: !cnt.Hidden && 'Nothing is hidden.' }[CCUI.filt.view];
   $('ccList').innerHTML = secs.filter(n => by[n]).map(n => `<div class="ccsec">${ccEsc(n)} <small>(${by[n].length})</small></div>` + by[n].map(c =>
     `<div class="ccli${CCUI.cur && c.id === CCUI.cur.id ? ' cur' : ''}" data-id="${c.id}"><input type="checkbox"${ccIsOn(c) ? ' checked' : ''} title="In your ◀ ▶ list">`
-    + `<button class="s${ccIsFav(c.id) ? ' on' : ''}" title="Favourite">${ccIsFav(c.id) ? '★' : '☆'}</button><span class="wh" style="background:${CCC.WHERE[c.where] || CCC.DIM}" title="${ccEsc(c.where)}"></span>`
-    + `<span class="nm">${ccEsc(ccTxt(c.title, ccView()))}</span>${ccDay(c.added)}${(c.steps || []).length ? `<small>${c.steps.length + (c.steps.length > 1 ? ' steps' : ' step')}</small>` : '<small class="tx" title="Text only: no steps to check, not in Learn / Test">text</small>'}</div>`).join('')).join('')
-    || '<div class="how" style="margin-top:8px">No card matches the filters.</div>';
+    + `<span class="wh" style="background:${CCC.WHERE[c.where] || CCC.DIM}" title="${ccEsc(c.where)}"></span>`
+    + `<span class="nm">${ccEsc(ccTxt(c.title, ccView()))}</span>${ccDay(c.added)}${(c.steps || []).length ? `<small>${c.steps.length + (c.steps.length > 1 ? ' steps' : ' step')}</small>` : '<small class="tx" title="Text only: no steps to check, not in Learn / Test">text</small>'}`
+    + `<span class="acts"><button class="b n${ccIsNow(c.id) ? ' on' : ''}" title="Now: drilling this week">★ Now</button><button class="b s${ccIsFav(c.id) ? ' on' : ''}" title="Favourite">♥ Fav</button>`
+    + `<button class="b h" title="Hide: out of the lists, never deleted">${ccIsHidden(c.id) ? 'Unhide' : 'Hide'}</button></span></div>`).join('')).join('')
+    || `<div class="how" style="margin-top:8px">${empty || 'No card matches the filters.'}</div>`;
 }
 // the live parts: step rows (done / now / missed), the check box, the dial, the touch-bar prompt
 function ccUpdate() {
@@ -4198,7 +4243,7 @@ if (typeof module !== 'undefined') module.exports = { makeLearnSession, clShuffl
 const CLK = 'comboCardsLearn_v1', CLK_H = 'comboCardsLearnHistory_v1';
 const CL = { S: null, pick: null, back: null, boxKey: '', set: { reps: 15, clean: 10, tries: 3, scope: 'favs', side: 'card', att: 'card', repsSet: false }, rnd: Math.random, internal: false };
 const CL_VIEW_CHOICES = [['card', 'As the card is when I start'], ['rep', 'Random each rep / try'], ['move', 'Random each move']];
-const CL_SCOPES = [['card', 'This card'], ['favs', '★ Favourites'], ['enabled', 'All ticked cards'], ['weak', 'Weak moves (last tests)']];
+const CL_SCOPES = [['now', '★ Now'], ['card', 'This card'], ['favs', '♥ Favourites'], ['enabled', 'All ticked cards'], ['weak', 'Weak moves (last tests)']];
 function clLoadSet() { try { Object.assign(CL.set, JSON.parse(localStorage.getItem(CLK) || '{}') || {}); } catch (e) {}
   if (CL.set.reps === 5 && !CL.set.repsSet) CL.set.reps = 15;          // (learn2) the old default 5 he never changed -> 15
   clFixSet(); }
@@ -4211,9 +4256,10 @@ function clHist() { try { return clHistNorm(JSON.parse(localStorage.getItem(CLK_
 function clScopeCards(scope) {   // READ ONLY: CCUI.s.fav_ids / enabled_ids are never written here
   let out = [];
   if (scope === 'card') out = CCUI.cur ? [CCUI.cur] : [];
+  else if (scope === 'now') out = ccNowCards();
   else if (scope === 'favs') out = ccFavCards();
-  else if (scope === 'enabled') out = ccAll().filter(ccIsOn);
-  else if (scope === 'weak') { const ids = clWeakIds(clHist(), new Set(ccAll().map(c => c.id))); out = ids.map(ccById); }
+  else if (scope === 'enabled') out = ccAll().filter(c => ccIsOn(c) && !ccIsHidden(c.id));
+  else if (scope === 'weak') { const ids = clWeakIds(clHist(), new Set(ccAll().map(c => c.id))); out = ids.filter(i => !ccIsHidden(i)).map(ccById); }
   return out.filter(c => c && c.steps && c.steps.length);
 }
 (function () {
@@ -4264,8 +4310,9 @@ function clToast(t) { ccToast(t); }
 function clOpen(kind) {
   if (CL.S) return clExit();
   if (CL.pick && CL.pick.kind === kind) { CL.pick = null; return ccRender(); }
-  const opts = CL_SCOPES.map(([key, label]) => ({ key, label, n: clScopeCards(key).length })).filter(o => o.key !== 'weak' || o.n);
-  let sel = opts.findIndex(o => o.key === CL.set.scope && o.n); if (sel < 0) sel = Math.max(0, opts.findIndex(o => o.n));
+  const opts = CL_SCOPES.map(([key, label]) => ({ key, label, n: clScopeCards(key).length })).filter(o => (o.key !== 'weak' && o.key !== 'now') || o.n);
+  const def = opts.some(o => o.key === 'now') ? 'now' : CL.set.scope;   // (now) Now is the default when it has moves
+  let sel = opts.findIndex(o => o.key === def && o.n); if (sel < 0) sel = Math.max(0, opts.findIndex(o => o.n));
   CCUI.ck.cancel(); CL.pick = { kind, opts, sel }; ccRender();
 }
 function clPickMove(d) { const p = CL.pick, n = p.opts.length; for (let q = 0; q < n; q++) { p.sel = ccMod(p.sel + d, n); if (p.opts[p.sel].n) break; } ccRender(); }
@@ -4273,7 +4320,7 @@ function clStart(kind, scope, cards, remember = true) {
   cards = (cards || clScopeCards(scope)).filter(c => c && c.steps && c.steps.length); CL.pick = null;
   if (!cards.length) { clToast('No card with steps there'); return ccRender(), false; }
   if (!CL.S) CL.back = { card: CCUI.cur ? CCUI.cur.id : null, info: CCUI.info, mirror: !!CCUI.s.mirror, flip: !!CCUI.s.flip, restoreView: false };
-  if (remember) { CL.set.scope = scope; clSaveSet(); }
+  if (remember && scope !== 'now') { CL.set.scope = scope; clSaveSet(); }   // (now) the last other scope stays the fallback
   CCUI.ck.cancel();
   const plain = CL.set.side === 'card' && CL.set.att === 'card', b = CL.back;
   CL.S = makeLearnSession(kind, cards, { reps: CL.set.reps, need: CL.set.clean, tries: CL.set.tries, scope, shuffle: a => clShuffle(a, CL.rnd),
@@ -4384,8 +4431,8 @@ ccRender = function () {
     if (btns && !btns.querySelector('[data-act=clpick]')) btns.insertAdjacentHTML('beforeend', '<button data-act="clpick" class="cl" title="Learn: guided reps · Test: from memory (keys L / T)">🎓 Learn/Test</button>');
   } else {
     const cnt = card.querySelector('.cccnt'); if (cnt) { cnt.textContent = `${S.kind === 'learn' ? 'LEARN' : 'TEST'} ${S.i + 1}/${S.cards.length}`; cnt.className = 'cccnt cl'; }
-    if (btns) btns.innerHTML = [['◀', 'prev'], ['Skip ▶', 'next'], ['Side', 'mirror'], ['Attack', 'flip'], ['Leave', 'clexit'], ['★ Favs', 'favs']].concat(S.kind === 'learn' ? [[CCUI.info ? 'Card' : 'Info', 'info']] : [])
-      .map(([l, a]) => `<button data-act="${a}" class="${a === 'favs' && CCUI.s.fav_only ? 'on' : (a === 'mirror' && CCUI.s.mirror) || (a === 'flip' && CCUI.s.flip) ? 'sel' : ''}">${l}</button>`).join('');
+    if (btns) btns.innerHTML = [['◀', 'prev'], ['Skip ▶', 'next'], ['Side', 'mirror'], ['Attack', 'flip'], ['Leave', 'clexit'], [ccViewMode() === 'now' ? '★ Now' : '♥ Favs', 'favs']].concat(S.kind === 'learn' ? [[CCUI.info ? 'Card' : 'Info', 'info']] : [])
+      .map(([l, a]) => `<button data-act="${a}" class="${a === 'favs' && ccViewMode() !== 'all' ? 'on' : (a === 'mirror' && CCUI.s.mirror) || (a === 'flip' && CCUI.s.flip) ? 'sel' : ''}">${l}</button>`).join('');
     if (S.phase === 'end') {
       const head = S.kind === 'learn' ? 'LEARN DONE' : 'TEST RESULT', col = S.kind === 'learn' ? CCC.GRN : CCC.YEL;
       [...card.children].forEach(el => { if (el.id !== 'ccBan' && !el.classList.contains('ccbtns')) el.remove(); });
